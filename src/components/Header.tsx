@@ -20,7 +20,7 @@ export function Header({
   onOpenAccount,
 }: HeaderProps) {
   const { isToolbarOpen, setToolbarOpen, settings, announce } = useAccessibility();
-  const { user, memberProfile, isAdmin, activeMode, setActiveMode } = useAuth();
+  const { user, memberProfile, isSignedIn, isAdmin, activeMode, setActiveMode } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -181,25 +181,32 @@ export function Header({
             aria-current={
               currentPage === 'profile' ||
               currentPage === 'news' ||
-              currentPage === 'news-detail' ||
-              currentPage === 'contact'
+              currentPage === 'news-detail'
                 ? 'page'
                 : undefined
             }
             className={navLinkClass(
               currentPage === 'profile' ||
                 currentPage === 'news' ||
-                currentPage === 'news-detail' ||
-                currentPage === 'contact'
+                currentPage === 'news-detail'
             )}
           >
             Tentang Kami
             {activeBar(
               currentPage === 'profile' ||
                 currentPage === 'news' ||
-                currentPage === 'news-detail' ||
-                currentPage === 'contact'
+                currentPage === 'news-detail'
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelect('contact')}
+            aria-current={currentPage === 'contact' ? 'page' : undefined}
+            className={navLinkClass(currentPage === 'contact')}
+          >
+            Lokasi &amp; Denah
+            {activeBar(currentPage === 'contact')}
           </button>
         </nav>
 
@@ -262,7 +269,7 @@ export function Header({
           >
             <User className="w-4 h-4" aria-hidden="true" />
             <span>
-              {user
+              {isSignedIn
                 ? `${shortUserName}${activityCount > 0 ? ` (${activityCount})` : ''}`
                 : `Masuk${activityCount > 0 ? ` (${activityCount})` : ''}`}
             </span>
@@ -372,7 +379,7 @@ export function Header({
               >
                 <User className="w-4 h-4" aria-hidden="true" />
                 <span>
-                  {user
+                  {isSignedIn
                     ? `Akun: ${shortUserName} (${activityCount})`
                     : `Masuk / Portal Anggota (${activityCount})`}
                 </span>

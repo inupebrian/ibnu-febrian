@@ -34,7 +34,17 @@ export function Footer({ onNavigate, onOpenAccessibility }: FooterProps) {
             <ul className="space-y-2 text-xs text-slate-300 pt-1">
               <li className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{INSTITUTION_CONTACT.address}</span>
+                <div className="space-y-1">
+                  <span className="block">{INSTITUTION_CONTACT.address}</span>
+                  <a
+                    href={INSTITUTION_CONTACT.googleMapsDirectionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block text-sky-300 hover:text-white underline decoration-sky-300/40 underline-offset-4 font-semibold"
+                  >
+                    Buka Petunjuk Arah di Google Maps
+                  </a>
+                </div>
               </li>
               <li className="flex items-center gap-2 font-mono tabular-nums">
                 <Phone className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />

@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   CreditCard,
+  ExternalLink,
   FileText,
   LogIn,
   LogOut,
@@ -15,6 +16,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { CATEGORY_SUMMARIES, NEWS_DATA } from '../data/libraryData';
+import { FIREBASE_AUTH_DOMAINS_URL } from '../lib/firebase';
 import {
   Book,
   ContactSubmission,
@@ -56,12 +58,16 @@ export function MemberDashboardPage({
   const {
     user,
     memberProfile,
+    isSignedIn,
+    isLocalSession,
     isAdmin,
     setActiveMode,
     authReady,
     authLoading,
     authError,
+    authErrorCode,
     signInWithGoogle,
+    startLocalSession,
     signOutUser,
     updateMemberProfile,
   } = useAuth();
@@ -139,7 +145,7 @@ export function MemberDashboardPage({
             </button>
           )}
 
-          {user && (
+          {isSignedIn && (
             <button
               type="button"
               onClick={() => void signOutUser()}
@@ -158,7 +164,7 @@ export function MemberDashboardPage({
         <div className="p-8 bg-white dark:bg-[#112036] border border-[#E2E8F0] dark:border-[#243A59] rounded-xl text-sm text-[#64748B] dark:text-slate-300">
           Memeriksa status sesi akun Anda...
         </div>
-      ) : !user ? (
+      ) : !isSignedIn ? (
         <section
           aria-labelledby="member-signin-heading"
           className="bg-white dark:bg-[#112036] border border-[#E2E8F0] dark:border-[#243A59] rounded-2xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
@@ -181,12 +187,23 @@ export function MemberDashboardPage({
             </p>
 
             {authError && (
-              <p
+              <div
                 role="alert"
-                className="text-xs font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg p-3"
+                className="space-y-2 text-xs font-medium text-amber-950 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3.5"
               >
-                {authError}
-              </p>
+                <p>{authError}</p>
+                {authErrorCode === 'auth/unauthorized-domain' && (
+                  <a
+                    href={FIREBASE_AUTH_DOMAINS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#245B91] dark:text-sky-300 underline"
+                  >
+                    <span>Tambahkan domain di Firebase Authorized Domains</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                )}
+              </div>
             )}
 
             <div className="pt-2 flex flex-wrap items-center gap-3">
@@ -203,10 +220,10 @@ export function MemberDashboardPage({
 
               <button
                 type="button"
-                onClick={() => onNavigate('catalog')}
-                className="px-4 py-3 text-sm font-semibold text-[#245B91] dark:text-sky-300 hover:underline underline-offset-4 cursor-pointer"
+                onClick={() => startLocalSession('member')}
+                className="px-4 py-3 border border-[#CBD5E1] dark:border-[#243A59] hover:border-[#245B91] text-xs sm:text-sm font-semibold text-[#142B4A] dark:text-white rounded-xl transition-colors cursor-pointer"
               >
-                Lanjut Jelajahi Katalog sebagai Tamu
+                Coba Mode Anggota (Lokal)
               </button>
             </div>
           </div>
@@ -239,12 +256,14 @@ export function MemberDashboardPage({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold text-sky-300">
-                  Kartu Anggota Digital · Pustaka Cendekia
+                  Kartu Anggota Digital · {isLocalSession ? 'Pratinjau Lokal' : 'Pustaka Cendekia'}
                 </p>
                 <h2 className="text-xl font-bold mt-1">
-                  {memberProfile?.displayName || user.displayName || 'Anggota'}
+                  {memberProfile?.displayName || user?.displayName || 'Anggota'}
                 </h2>
-                <p className="text-xs text-slate-300 mt-0.5">{memberProfile?.email || user.email}</p>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  {memberProfile?.email || user?.email}
+                </p>
               </div>
               <CreditCard className="w-6 h-6 text-sky-300 shrink-0" aria-hidden="true" />
             </div>

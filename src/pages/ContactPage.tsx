@@ -1,10 +1,12 @@
 import { FormEvent, useState } from 'react';
 import {
+  Building2,
   CheckCircle2,
   Clock,
   ExternalLink,
   Mail,
   MapPin,
+  Navigation,
   Phone,
   TrainFront,
 } from 'lucide-react';
@@ -25,8 +27,22 @@ interface TransitPoint {
   label: string;
   distance: string;
   detail: string;
+  originQuery?: string;
   x: number;
   y: number;
+}
+
+interface FloorZone {
+  id: string;
+  floor: 'Lantai 1' | 'Lantai 2' | 'Lantai 3';
+  label: string;
+  shortLabel: string;
+  detail: string;
+  accessibilityNote: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 const TRANSIT_POINTS: TransitPoint[] = [
@@ -45,6 +61,7 @@ const TRANSIT_POINTS: TransitPoint[] = [
     distance: '300 m · 4 menit jalan kaki',
     detail:
       'Dilayani Koridor 1A, 2, 5C, dan 6A. Trotoar dilengkapi ubin pemandu ramah tunanetra menuju gerbang perpustakaan.',
+    originQuery: 'Halte TransJakarta Balai Kota Jakarta',
     x: 138,
     y: 120,
   },
@@ -54,6 +71,7 @@ const TRANSIT_POINTS: TransitPoint[] = [
     distance: '650 m · 8 menit jalan kaki',
     detail:
       'Akses kereta antarkota dan bus bandara. Keluar melalui gerbang selatan menuju kawasan Merdeka Selatan.',
+    originQuery: 'Stasiun Gambir Jakarta',
     x: 365,
     y: 95,
   },
@@ -63,8 +81,103 @@ const TRANSIT_POINTS: TransitPoint[] = [
     distance: '1,6 km · 6 menit angkutan umum',
     detail:
       'Tersambung langsung dengan bus pengumpan TransJakarta menuju Balai Kota setiap 7 menit.',
+    originQuery: 'Stasiun MRT Bundaran HI Jakarta',
     x: 155,
     y: 225,
+  },
+];
+
+const FLOOR_ZONES: FloorZone[] = [
+  {
+    id: 'f1-lobby',
+    floor: 'Lantai 1',
+    label: 'Lobi Utama, Meja Sirkulasi & Ram Inklusif',
+    shortLabel: 'Lobi & Sirkulasi',
+    detail:
+      'Pendaftaran keanggotaan, pengambilan reservasi buku, pengembalian mandiri, loker pengunjung, dan titik bantu disabilitas.',
+    accessibilityNote: 'Ram kursi roda landai, ubin pemandu taktil, dan meja layanan ramah kursi roda.',
+    x: 24,
+    y: 34,
+    w: 204,
+    h: 102,
+  },
+  {
+    id: 'f1-pop',
+    floor: 'Lantai 1',
+    label: 'Ruang Koleksi Umum & Baca Santai',
+    shortLabel: 'Koleksi Umum',
+    detail:
+      'Koleksi sastra, buku terbitan terbaru, majalah literasi, dan sudut baca keluarga di sisi taman.',
+    accessibilityNote: 'Lorong rak lebar 120 cm untuk aksesibilitas kursi roda.',
+    x: 248,
+    y: 34,
+    w: 208,
+    h: 102,
+  },
+  {
+    id: 'f1-inclusion',
+    floor: 'Lantai 1',
+    label: 'Unit Layanan Disabilitas, Braille & Audio',
+    shortLabel: 'Ruang Inklusi',
+    detail:
+      'Koleksi buku Braille, perangkat pembaca layar NVDA/JAWS, bilik dengar buku audio, dan pendampingan pustakawan.',
+    accessibilityNote: 'Terhubung langsung dari lobi utama tanpa tangga.',
+    x: 24,
+    y: 154,
+    w: 432,
+    h: 96,
+  },
+  {
+    id: 'f2-research',
+    floor: 'Lantai 2',
+    label: 'Ruang Riset & Zona Komputer E-Resources',
+    shortLabel: 'Zona Riset Digital',
+    detail:
+      '40 terminal akses jurnal ilmiah, repositori institusi, database e-resources, serta meja konsultasi pustakawan subjek.',
+    accessibilityNote: 'Tersedia lift berlabel Braille dan komputer dengan perangkat lunak pembaca layar.',
+    x: 24,
+    y: 34,
+    w: 240,
+    h: 216,
+  },
+  {
+    id: 'f2-ddc',
+    floor: 'Lantai 2',
+    label: 'Rak Koleksi Referensi & Klasifikasi DDC 000–999',
+    shortLabel: 'Koleksi DDC & Referensi',
+    detail:
+      'Koleksi buku ajar, ilmu komputer, ekonomi, arsitektur, sains, sejarah, serta ensiklopedia rujukan.',
+    accessibilityNote: 'Pencahayaan alami merata dengan penanda kode rak kontras tinggi.',
+    x: 284,
+    y: 34,
+    w: 172,
+    h: 216,
+  },
+  {
+    id: 'f3-quiet',
+    floor: 'Lantai 3',
+    label: 'Ruang Baca Hening & Studi Mandiri',
+    shortLabel: 'Ruang Baca Hening',
+    detail:
+      'Zona tenang bebas suara dengan meja studi individual, pencahayaan fokus, dan stopkontak di setiap kursi.',
+    accessibilityNote: 'Akses lift langsung dengan ruang gerak kursi roda luas.',
+    x: 24,
+    y: 34,
+    w: 256,
+    h: 216,
+  },
+  {
+    id: 'f3-discussion',
+    floor: 'Lantai 3',
+    label: 'Ruang Diskusi Kelompok & Arsip Langka',
+    shortLabel: 'Diskusi & Arsip',
+    detail:
+      '8 bilik diskusi kolaboratif yang dapat dipesan anggota serta ruang penyimpanan naskah dan arsip Nusantara.',
+    accessibilityNote: 'Pintu kaca penanda visual kontras dan akustik peredam gema.',
+    x: 300,
+    y: 34,
+    w: 156,
+    h: 216,
   },
 ];
 
@@ -75,7 +188,11 @@ export function ContactPage({
 }: ContactPageProps) {
   const { announce } = useAccessibility();
   const [selectedPoint, setSelectedPoint] = useState<TransitPoint>(TRANSIT_POINTS[0]);
-  const [mapMode, setMapMode] = useState<'schematic' | 'osm'>('schematic');
+  const [mapMode, setMapMode] = useState<'schematic' | 'floorplan' | 'osm'>('schematic');
+  const [selectedFloor, setSelectedFloor] = useState<'Lantai 1' | 'Lantai 2' | 'Lantai 3'>(
+    'Lantai 1'
+  );
+  const [selectedZoneId, setSelectedZoneId] = useState<string>(FLOOR_ZONES[0].id);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -84,6 +201,20 @@ export function ContactPage({
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [lastSubmitted, setLastSubmitted] = useState<ContactSubmission | null>(null);
+
+  const floorZones = FLOOR_ZONES.filter((z) => z.floor === selectedFloor);
+  const activeZone =
+    floorZones.find((z) => z.id === selectedZoneId) ?? floorZones[0];
+
+  const getGoogleMapsDirectionHref = (point: TransitPoint): string => {
+    const dest = `${INSTITUTION_CONTACT.coordinates.lat},${INSTITUTION_CONTACT.coordinates.lng}`;
+    if (!point.originQuery) {
+      return `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
+    }
+    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(
+      point.originQuery
+    )}&destination=${dest}&travelmode=walking`;
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -123,18 +254,20 @@ export function ContactPage({
           </button>
           <span aria-hidden="true">/</span>
           <span className="text-[#142B4A] dark:text-white font-semibold">
-            Kontak &amp; Lokasi
+            Kontak, Denah &amp; Lokasi
           </span>
         </nav>
 
         <header className="max-w-3xl space-y-3 pb-8 border-b border-[#E2E8F0] dark:border-[#243A59]">
-          <p className="text-xs font-semibold text-[#245B91] dark:text-sky-300">Hubungi Kami</p>
+          <p className="text-xs font-semibold text-[#245B91] dark:text-sky-300">
+            Hubungi &amp; Kunjungi Kami
+          </p>
           <h1 className="text-3xl sm:text-4xl font-bold text-[#142B4A] dark:text-white">
-            Kontak, Jam Operasional &amp; Lokasi
+            Kontak, Denah Gedung &amp; Petunjuk Arah
           </h1>
           <p className="text-base text-[#64748B] dark:text-slate-300 leading-relaxed">
-            Kunjungi gedung perpustakaan kami di pusat kota Jakarta, hubungi meja layanan referensi,
-            atau sampaikan pertanyaan, saran, serta usulan pengadaan buku baru.
+            Kunjungi gedung perpustakaan kami di pusat kota Jakarta, jelajahi denah akses transit
+            dan lantai gedung, atau buka navigasi langsung ke Google Maps.
           </p>
         </header>
       </div>
@@ -150,10 +283,22 @@ export function ContactPage({
                 className="w-4 h-4 text-[#245B91] dark:text-sky-300 shrink-0 mt-1"
                 aria-hidden="true"
               />
-              <div>
+              <div className="space-y-1.5">
                 <dt className="text-xs text-[#64748B] dark:text-slate-400">Alamat Gedung</dt>
-                <dd className="font-semibold text-[#142B4A] dark:text-white mt-0.5">
+                <dd className="font-semibold text-[#142B4A] dark:text-white">
                   {INSTITUTION_CONTACT.address}
+                </dd>
+                <dd>
+                  <a
+                    href={INSTITUTION_CONTACT.googleMapsDirectionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#245B91] dark:text-sky-300 hover:underline underline-offset-4"
+                  >
+                    <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Buka Petunjuk Arah di Google Maps</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
                 </dd>
               </div>
             </div>
@@ -207,7 +352,7 @@ export function ContactPage({
                   Koordinat Geografis
                 </dt>
                 <dd className="font-mono text-xs text-[#172B45] dark:text-slate-200 mt-0.5 tabular-nums">
-                  6°10&apos;52.3&quot;S, 106°49&apos;37.6&quot;E
+                  6°10&apos;52.3&quot;S, 106°49&apos;37.6&quot;E (-6.1812, 106.8271)
                 </dd>
               </div>
             </div>
@@ -216,7 +361,7 @@ export function ContactPage({
 
         <div className="lg:col-span-7 space-y-4">
           <h2 className="text-2xl font-bold text-[#142B4A] dark:text-white">Jam Operasional</h2>
-          <div className="border border-[#E2E8F0] dark:border-[#243A59] rounded-lg overflow-hidden bg-white dark:bg-[#112036]">
+          <div className="border border-[#E2E8F0] dark:border-[#243A59] rounded-xl overflow-hidden bg-white dark:bg-[#112036]">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F7F9FC] dark:bg-[#0B1524] border-b border-[#E2E8F0] dark:border-[#243A59] text-xs text-[#64748B] dark:text-slate-400">
@@ -243,60 +388,73 @@ export function ContactPage({
         </div>
       </section>
 
-      {/* Interactive Location Map */}
+      {/* Interactive Location Map, Floor Plan & Google Maps Directions */}
       <section
+        id="denah-lokasi"
         aria-labelledby="map-heading"
         className="border-t border-[#E2E8F0] dark:border-[#243A59] pt-12 space-y-6"
       >
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-[#245B91] dark:text-sky-300">
-              Akses &amp; Transportasi
+              Petunjuk Denah, Akses Transit &amp; Navigasi Maps
             </p>
             <h2
               id="map-heading"
               className="text-2xl sm:text-3xl font-bold text-[#142B4A] dark:text-white"
             >
-              Peta Lokasi Perpustakaan
+              Denah &amp; Peta Lokasi Perpustakaan
             </h2>
           </div>
 
           <div
             role="group"
-            aria-label="Mode tampilan peta"
-            className="inline-flex items-center p-1 bg-white dark:bg-[#112036] border border-[#E2E8F0] dark:border-[#243A59] rounded-md self-start"
+            aria-label="Mode tampilan denah dan peta"
+            className="inline-flex flex-wrap items-center gap-1 p-1 bg-white dark:bg-[#112036] border border-[#E2E8F0] dark:border-[#243A59] rounded-xl self-start"
           >
             <button
               type="button"
               aria-pressed={mapMode === 'schematic'}
               onClick={() => setMapMode('schematic')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 mapMode === 'schematic'
                   ? 'bg-[#142B4A] text-white dark:bg-[#245B91]'
-                  : 'text-[#64748B] dark:text-slate-300'
+                  : 'text-[#64748B] dark:text-slate-300 hover:text-[#142B4A] dark:hover:text-white'
               }`}
             >
               Denah Akses Transit
             </button>
             <button
               type="button"
-              aria-pressed={mapMode === 'osm'}
-              onClick={() => setMapMode('osm')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
-                mapMode === 'osm'
+              aria-pressed={mapMode === 'floorplan'}
+              onClick={() => setMapMode('floorplan')}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                mapMode === 'floorplan'
                   ? 'bg-[#142B4A] text-white dark:bg-[#245B91]'
-                  : 'text-[#64748B] dark:text-slate-300'
+                  : 'text-[#64748B] dark:text-slate-300 hover:text-[#142B4A] dark:hover:text-white'
               }`}
             >
-              Peta Interaktif (OSM)
+              Denah Lantai Gedung
+            </button>
+            <button
+              type="button"
+              aria-pressed={mapMode === 'osm'}
+              onClick={() => setMapMode('osm')}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                mapMode === 'osm'
+                  ? 'bg-[#142B4A] text-white dark:bg-[#245B91]'
+                  : 'text-[#64748B] dark:text-slate-300 hover:text-[#142B4A] dark:hover:text-white'
+              }`}
+            >
+              Peta Interaktif
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          <div className="lg:col-span-8 border border-[#E2E8F0] dark:border-[#243A59] rounded-lg overflow-hidden bg-white dark:bg-[#112036] min-h-[340px] flex flex-col">
-            {mapMode === 'schematic' ? (
-              <div className="relative flex-1 p-4 flex items-center justify-center">
+          <div className="lg:col-span-8 border border-[#E2E8F0] dark:border-[#243A59] rounded-2xl overflow-hidden bg-white dark:bg-[#112036] min-h-[360px] flex flex-col">
+            {mapMode === 'schematic' && (
+              <div className="relative flex-1 p-4 flex flex-col justify-between gap-3">
                 <svg
                   viewBox="0 0 480 280"
                   className="w-full h-full max-h-[340px]"
@@ -413,25 +571,154 @@ export function ContactPage({
                     );
                   })}
                 </svg>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2 border-t border-[#E2E8F0] dark:border-[#243A59] text-xs text-[#64748B] dark:text-slate-400">
+                  <span>Klik titik pada denah untuk melihat rute dan tautan Google Maps.</span>
+                  <a
+                    href={INSTITUTION_CONTACT.googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#245B91] dark:text-sky-300 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Lihat Pin di Google Maps</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                </div>
               </div>
-            ) : (
-              <iframe
-                title="Peta OpenStreetMap Perpustakaan Pustaka Cendekia"
-                src="https://www.openstreetmap.org/export/embed.html?bbox=106.8190%2C-6.1865%2C106.8350%2C-6.1755&layer=mapnik&marker=-6.1812%2C106.8271"
-                className="w-full h-[340px] border-0"
-                loading="lazy"
-              />
+            )}
+
+            {mapMode === 'floorplan' && (
+              <div className="relative flex-1 p-5 flex flex-col justify-between gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs font-bold text-[#142B4A] dark:text-white flex items-center gap-1.5">
+                    <Building2
+                      className="w-4 h-4 text-[#245B91] dark:text-sky-300"
+                      aria-hidden="true"
+                    />
+                    <span>Denah Ruang Gedung · {selectedFloor}</span>
+                  </p>
+                  <div className="inline-flex items-center gap-1 p-1 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#E2E8F0] dark:border-[#243A59] rounded-lg">
+                    {(['Lantai 1', 'Lantai 2', 'Lantai 3'] as const).map((floor) => (
+                      <button
+                        key={floor}
+                        type="button"
+                        onClick={() => {
+                          setSelectedFloor(floor);
+                          const firstZone = FLOOR_ZONES.find((z) => z.floor === floor);
+                          if (firstZone) setSelectedZoneId(firstZone.id);
+                        }}
+                        className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                          selectedFloor === floor
+                            ? 'bg-[#142B4A] text-white dark:bg-[#245B91]'
+                            : 'text-[#64748B] dark:text-slate-300'
+                        }`}
+                      >
+                        {floor}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <svg
+                  viewBox="0 0 480 274"
+                  className="w-full h-full max-h-[300px]"
+                  role="img"
+                  aria-label={`Denah ruang ${selectedFloor} Perpustakaan Pustaka Cendekia`}
+                >
+                  <rect
+                    x="8"
+                    y="10"
+                    width="464"
+                    height="254"
+                    rx="8"
+                    fill="#F7F9FC"
+                    stroke="#CBD5E1"
+                    strokeWidth="2"
+                  />
+                  {floorZones.map((zone) => {
+                    const isSelected = activeZone?.id === zone.id;
+                    return (
+                      <g
+                        key={zone.id}
+                        onClick={() => setSelectedZoneId(zone.id)}
+                        className="cursor-pointer"
+                      >
+                        <rect
+                          x={zone.x}
+                          y={zone.y}
+                          width={zone.w}
+                          height={zone.h}
+                          rx="6"
+                          fill={isSelected ? '#142B4A' : '#E8F1FA'}
+                          stroke={isSelected ? '#245B91' : '#94A3B8'}
+                          strokeWidth={isSelected ? '2.5' : '1.5'}
+                        />
+                        <text
+                          x={zone.x + zone.w / 2}
+                          y={zone.y + zone.h / 2}
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                          fontSize="11.5"
+                          fontWeight="700"
+                          fill={isSelected ? '#FFFFFF' : '#142B4A'}
+                        >
+                          {zone.shortLabel}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+
+                {activeZone && (
+                  <div className="p-4 rounded-xl bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#E2E8F0] dark:border-[#243A59] space-y-1">
+                    <p className="text-xs font-bold text-[#142B4A] dark:text-white">
+                      {activeZone.floor} · {activeZone.label}
+                    </p>
+                    <p className="text-xs text-[#64748B] dark:text-slate-300 leading-relaxed">
+                      {activeZone.detail}
+                    </p>
+                    <p className="text-xs font-medium text-[#245B91] dark:text-sky-300">
+                      Aksesibilitas: {activeZone.accessibilityNote}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {mapMode === 'osm' && (
+              <div className="flex flex-col flex-1">
+                <iframe
+                  title="Peta Interaktif Lokasi Perpustakaan Pustaka Cendekia"
+                  src="https://www.openstreetmap.org/export/embed.html?bbox=106.8190%2C-6.1865%2C106.8350%2C-6.1755&layer=mapnik&marker=-6.1812%2C106.8271"
+                  className="w-full flex-1 min-h-[330px] border-0"
+                  loading="lazy"
+                />
+                <div className="px-4 py-2.5 bg-[#F7F9FC] dark:bg-[#0B1524] border-t border-[#E2E8F0] dark:border-[#243A59] flex items-center justify-between text-xs">
+                  <span className="text-[#64748B] dark:text-slate-400">
+                    Jl. Merdeka Selatan No. 42, Jakarta Pusat
+                  </span>
+                  <a
+                    href={INSTITUTION_CONTACT.googleMapsDirectionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#245B91] dark:text-sky-300 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Arahkan via Google Maps</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
             )}
           </div>
 
-          <div className="lg:col-span-4 border border-[#E2E8F0] dark:border-[#243A59] rounded-lg p-6 bg-white dark:bg-[#112036] flex flex-col justify-between space-y-5">
+          <div className="lg:col-span-4 border border-[#E2E8F0] dark:border-[#243A59] rounded-2xl p-6 bg-white dark:bg-[#112036] flex flex-col justify-between space-y-5">
             <div className="space-y-4">
               <p className="text-xs font-bold text-[#142B4A] dark:text-white flex items-center gap-1.5">
                 <TrainFront
                   className="w-4 h-4 text-[#245B91] dark:text-sky-300"
                   aria-hidden="true"
                 />
-                Pilih Titik Akses Terdekat
+                Pilih Titik Akses &amp; Rute Terdekat
               </p>
               <div className="space-y-2">
                 {TRANSIT_POINTS.map((pt) => {
@@ -444,7 +731,7 @@ export function ContactPage({
                         setSelectedPoint(pt);
                         setMapMode('schematic');
                       }}
-                      className={`w-full text-left p-3 rounded-md border transition-colors cursor-pointer ${
+                      className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
                         active
                           ? 'border-[#245B91] bg-[#E8F1FA]/70 dark:bg-[#182B47]'
                           : 'border-[#E2E8F0] dark:border-[#243A59] bg-white dark:bg-[#0B1524] hover:border-[#245B91]'
@@ -464,15 +751,33 @@ export function ContactPage({
               </p>
             </div>
 
-            <a
-              href="https://www.openstreetmap.org/?mlat=-6.1812&mlon=106.8271#map=16/-6.1812/106.8271"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 w-full h-10 px-4 border border-[#CBD5E1] dark:border-[#243A59] hover:border-[#142B4A] dark:hover:border-white text-xs font-semibold text-[#142B4A] dark:text-white rounded-md transition-colors"
-            >
-              <span>Buka Petunjuk Arah di OpenStreetMap</span>
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
+            <div className="space-y-2.5 pt-1">
+              <a
+                href={getGoogleMapsDirectionHref(selectedPoint)}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-hc-primary="true"
+                className="inline-flex items-center justify-center gap-2 w-full h-11 px-4 bg-[#142B4A] hover:bg-[#245B91] dark:bg-[#245B91] dark:hover:bg-[#3370AB] text-white text-xs font-semibold rounded-xl transition-colors"
+              >
+                <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {selectedPoint.originQuery
+                    ? `Rute dari ${selectedPoint.label.replace('Halte ', '').replace('Stasiun ', '')} (Google Maps)`
+                    : 'Buka Petunjuk Arah di Google Maps'}
+                </span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </a>
+
+              <a
+                href="https://www.openstreetmap.org/?mlat=-6.1812&mlon=106.8271#map=16/-6.1812/106.8271"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 w-full h-10 px-4 border border-[#CBD5E1] dark:border-[#243A59] hover:border-[#142B4A] dark:hover:border-white text-xs font-semibold text-[#142B4A] dark:text-white rounded-xl transition-colors"
+              >
+                <span>Buka Peta di OpenStreetMap</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            </div>
           </div>
         </div>
       </section>
@@ -523,11 +828,11 @@ export function ContactPage({
           )}
         </div>
 
-        <div className="lg:col-span-7 bg-white dark:bg-[#112036] border border-[#E2E8F0] dark:border-[#243A59] rounded-lg p-6 sm:p-8">
+        <div className="lg:col-span-7 bg-white dark:bg-[#112036] border border-[#E2E8F0] dark:border-[#243A59] rounded-2xl p-6 sm:p-8">
           {lastSubmitted && (
             <div
               role="status"
-              className="mb-6 p-4 bg-[#E8F1FA] dark:bg-[#182B47] border border-[#245B91]/30 rounded-md space-y-1"
+              className="mb-6 p-4 bg-[#E8F1FA] dark:bg-[#182B47] border border-[#245B91]/30 rounded-xl space-y-1"
             >
               <p className="text-sm font-bold text-[#142B4A] dark:text-white flex items-center gap-2">
                 <CheckCircle2
@@ -567,7 +872,7 @@ export function ContactPage({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Nama Anda"
-                  className="w-full h-11 px-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-md text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
+                  className="w-full h-11 px-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-lg text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
                 />
               </div>
               <div>
@@ -584,7 +889,7 @@ export function ContactPage({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nama@email.com"
-                  className="w-full h-11 px-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-md text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
+                  className="w-full h-11 px-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-lg text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
                 />
               </div>
             </div>
@@ -601,7 +906,7 @@ export function ContactPage({
                   id="c-topic"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  className="w-full h-11 px-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-md text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
+                  className="w-full h-11 px-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-lg text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
                 >
                   <option value="Pertanyaan Umum & Kunjungan">Pertanyaan Umum &amp; Kunjungan</option>
                   <option value="Usulan Pengadaan Buku Baru">Usulan Pengadaan Buku Baru</option>
@@ -628,7 +933,7 @@ export function ContactPage({
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="Ringkasan singkat pesan Anda"
-                  className="w-full h-11 px-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-md text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
+                  className="w-full h-11 px-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-lg text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
                 />
               </div>
             </div>
@@ -647,14 +952,14 @@ export function ContactPage({
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Tuliskan pertanyaan, judul buku yang diusulkan, atau saran Anda di sini..."
-                className="w-full p-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-md text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
+                className="w-full p-3.5 bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#CBD5E1] dark:border-[#243A59] rounded-lg text-sm text-[#172B45] dark:text-white focus:border-[#245B91] focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
               data-hc-primary="true"
-              className="h-11 px-6 bg-[#142B4A] hover:bg-[#245B91] dark:bg-[#245B91] dark:hover:bg-[#3370AB] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+              className="h-11 px-6 bg-[#142B4A] hover:bg-[#245B91] dark:bg-[#245B91] dark:hover:bg-[#3370AB] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
             >
               Kirim Pesan
             </button>

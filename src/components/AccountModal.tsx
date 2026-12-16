@@ -3,6 +3,9 @@ import {
   ArrowRight,
   Bookmark,
   BookOpen,
+  Check,
+  Copy,
+  ExternalLink,
   FileText,
   LogIn,
   LogOut,
@@ -18,6 +21,7 @@ import {
   ServiceRequestRecord,
 } from '../types/library';
 import { useAuth } from '../context/AuthContext';
+import { FIREBASE_AUTH_DOMAINS_URL } from '../lib/firebase';
 
 interface AccountModalProps {
   isOpen: boolean;
@@ -43,16 +47,21 @@ export function AccountModal({
   onNavigate,
 }: AccountModalProps) {
   const {
-    user,
     memberProfile,
+    isSignedIn,
+    isLocalSession,
     isAdmin,
     setActiveMode,
     authLoading,
     authError,
+    authErrorCode,
     signInWithGoogle,
+    signInWithGoogleRedirect,
+    startLocalSession,
     signOutUser,
   } = useAuth();
   const [activeTab, setActiveTab] = useState<'account' | 'activity'>('account');
+  const [copiedHost, setCopiedHost] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -68,10 +77,26 @@ export function AccountModal({
   if (!isOpen) return null;
 
   const savedBooks = books.filter((b) => savedBookIds.includes(b.id));
+  const currentHost =
+    typeof window !== 'undefined' ? window.location.hostname : '';
 
   const openModePage = (mode: 'member' | 'admin') => {
     setActiveMode(mode);
     onNavigate(mode);
+    onClose();
+  };
+
+  const handleCopyHost = () => {
+    if (!currentHost || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(currentHost).then(() => {
+      setCopiedHost(true);
+      window.setTimeout(() => setCopiedHost(false), 2000);
+    });
+  };
+
+  const handleStartLocal = (role: 'member' | 'admin') => {
+    startLocalSession(role);
+    onNavigate(role);
     onClose();
   };
 
@@ -97,7 +122,7 @@ export function AccountModal({
               id="account-modal-title"
               className="text-xl sm:text-2xl font-bold text-[#142B4A] dark:text-white mt-1"
             >
-              {user ? 'Mode Anggota & Admin' : 'Masuk Akun Perpustakaan'}
+              {isSignedIn ? 'Mode Anggota & Admin' : 'Masuk Akun Perpustakaan'}
             </h2>
           </div>
           <button
@@ -147,30 +172,62 @@ export function AccountModal({
 
         {activeTab === 'account' ? (
           <div className="space-y-5">
-            {!user ? (
+            {!isSignedIn ? (
               <div className="space-y-5">
-                <div className="p-5 rounded-xl bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#E2E8F0] dark:border-[#243A59] space-y-3">
+                <div className="p-5 rounded-xl bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#E2E8F0] dark:border-[#243A59] space-y-2.5">
                   <p className="text-sm font-bold text-[#142B4A] dark:text-white">
-                    Masuk untuk Mengaktifkan Mode Anggota atau Admin
+                    Masuk Akun Cloud (Google Firebase)
                   </p>
                   <p className="text-xs sm:text-sm text-[#64748B] dark:text-slate-300 leading-relaxed">
-                    Gunakan akun Google Anda untuk mengakses kartu anggota digital, menyimpan
-                    daftar baca lintas perangkat, dan mengajukan peminjaman buku. Jika akun Anda
-                    terdaftar sebagai administrator, Anda juga dapat membuka Panel Admin untuk
-                    mengelola katalog, peminjaman, dan anggota.
+                    Gunakan akun Google Anda untuk menyinkronkan kartu anggota digital, daftar
+                    baca, peminjaman buku, serta akses Panel Admin secara real-time di seluruh
+                    perangkat.
                   </p>
                 </div>
 
                 {authError && (
-                  <p
+                  <div
                     role="alert"
-                    className="text-xs font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg p-3"
+                    className="space-y-2.5 text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-amber-950 dark:text-amber-100"
                   >
-                    {authError}
-                  </p>
+                    <p className="font-semibold leading-relaxed">{authError}</p>
+                    {authErrorCode === 'auth/unauthorized-domain' && currentHost && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <code className="px-2.5 py-1 rounded bg-white dark:bg-[#0B1524] border border-amber-300 dark:border-amber-700 font-mono text-[11px]">
+                          {currentHost}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={handleCopyHost}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#142B4A] text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          {copiedHost ? (
+                            <>
+                              <Check className="w-3 h-3" aria-hidden="true" />
+                              <span>Tersalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" aria-hidden="true" />
+                              <span>Salin Domain</span>
+                            </>
+                          )}
+                        </button>
+                        <a
+                          href={FIREBASE_AUTH_DOMAINS_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#245B91] dark:text-sky-300 underline"
+                        >
+                          <span>Buka Authorized Domains Firebase</span>
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     data-hc-primary="true"
@@ -182,13 +239,63 @@ export function AccountModal({
                     <span>{authLoading ? 'Menghubungkan...' : 'Masuk dengan Akun Google'}</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => openModePage('member')}
-                    className="text-xs font-semibold text-[#245B91] dark:text-sky-300 hover:underline cursor-pointer"
-                  >
-                    Buka Halaman Portal Anggota
-                  </button>
+                  {(authErrorCode === 'auth/popup-blocked' ||
+                    authErrorCode === 'auth/cancelled-popup-request') && (
+                    <button
+                      type="button"
+                      disabled={authLoading}
+                      onClick={() => void signInWithGoogleRedirect()}
+                      className="px-4 py-3 border border-[#CBD5E1] dark:border-[#243A59] text-xs font-semibold text-[#142B4A] dark:text-white rounded-xl hover:border-[#245B91] cursor-pointer"
+                    >
+                      Coba Login via Redirect
+                    </button>
+                  )}
+                </div>
+
+                {/* Local Preview Mode (Works Everywhere Including Unregistered Vercel Domains) */}
+                <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#243A59] space-y-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-[#142B4A] dark:text-white">
+                      Akses Cepat Mode Pratinjau Lokal (Tanpa Login Google)
+                    </p>
+                    <p className="text-xs text-[#64748B] dark:text-slate-400 leading-relaxed">
+                      Cocok saat mencoba aplikasi di domain Vercel baru sebelum domain didaftarkan
+                      di Firebase. Perubahan disimpan di peramban ini.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleStartLocal('member')}
+                      className="p-3.5 text-left border border-[#E2E8F0] dark:border-[#243A59] hover:border-[#245B91] rounded-xl flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-[#142B4A] dark:text-white">
+                          Masuk Mode Anggota (Lokal)
+                        </p>
+                        <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                          Kartu anggota &amp; daftar baca
+                        </p>
+                      </div>
+                      <UserCheck className="w-4 h-4 text-[#245B91] dark:text-sky-300 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleStartLocal('admin')}
+                      className="p-3.5 text-left border border-[#E2E8F0] dark:border-[#243A59] hover:border-[#245B91] rounded-xl flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-[#142B4A] dark:text-white">
+                          Masuk Mode Admin (Lokal)
+                        </p>
+                        <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                          Kelola katalog &amp; persetujuan
+                        </p>
+                      </div>
+                      <Shield className="w-4 h-4 text-[#245B91] dark:text-sky-300 shrink-0" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -196,13 +303,14 @@ export function AccountModal({
                 <div className="p-5 rounded-xl bg-[#F7F9FC] dark:bg-[#0B1524] border border-[#E2E8F0] dark:border-[#243A59] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-[#245B91] dark:text-sky-300">
-                      {isAdmin ? 'Admin Pustakawan · Terverifikasi' : 'Anggota Terverifikasi'}
+                      {isAdmin ? 'Admin Pustakawan' : 'Anggota'} ·{' '}
+                      {isLocalSession ? 'Sesi Pratinjau Lokal' : 'Tersinkron Cloud'}
                     </p>
                     <p className="text-base font-bold text-[#142B4A] dark:text-white">
-                      {memberProfile?.displayName || user.displayName || 'Anggota'}
+                      {memberProfile?.displayName || 'Anggota'}
                     </p>
                     <p className="text-xs text-[#64748B] dark:text-slate-400">
-                      {memberProfile?.email || user.email} · No.{' '}
+                      {memberProfile?.email} · No.{' '}
                       <span className="font-mono">{memberProfile?.memberNumber || '-'}</span>
                     </p>
                   </div>

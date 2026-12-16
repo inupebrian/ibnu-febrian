@@ -4,11 +4,14 @@ import {
   Book,
   BookCategory,
   CollectionType,
+  ContactStatus,
   ContactSubmission,
   EResourceType,
   PageId,
   ReservationRecord,
+  ReservationStatus,
   ServiceRequestRecord,
+  ServiceRequestStatus,
 } from './types/library';
 import {
   AccessibilityProvider,
@@ -47,6 +50,7 @@ import {
 } from './lib/libraryStore';
 
 const STORAGE_KEYS = {
+  localBooks: 'pustaka_cendekia_local_books_v1',
   savedBooks: 'pustaka_cendekia_saved_books_v1',
   reservations: 'pustaka_cendekia_reservations_v1',
   serviceRequests: 'pustaka_cendekia_service_requests_v1',
@@ -96,6 +100,9 @@ function LibraryShell() {
 
   // Cloud-managed catalog books (merged with base library catalog)
   const [cloudBooks, setCloudBooks] = useState<Book[]>([]);
+  const [localCatalogBooks, setLocalCatalogBooks] = useState<Book[]>(() =>
+    readStorage<Book[]>(STORAGE_KEYS.localBooks, [])
+  );
 
   // Local guest fallback states
   const [localSavedBookIds, setLocalSavedBookIds] = useState<string[]>(() =>
@@ -158,7 +165,18 @@ function LibraryShell() {
     };
   }, [isCloudMember, uid]);
 
-  // Persist guest localStorage
+  // Persist guest/local preview localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.localBooks,
+        JSON.stringify(localCatalogBooks)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [localCatalogBooks]);
+
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEYS.savedBooks, JSON.stringify(localSavedBookIds));
@@ -219,11 +237,16 @@ function LibraryShell() {
     : localRegisteredEventIds;
 
   const cloudBookIds = useMemo(() => new Set(cloudBooks.map((b) => b.id)), [cloudBooks]);
+  const localManagedBookIds = useMemo(
+    () => new Set(localCatalogBooks.map((b) => b.id)),
+    [localCatalogBooks]
+  );
 
   const mergedCatalog: Book[] = useMemo(() => {
     const cloudMap = new Map(cloudBooks.map((b) => [b.id, b]));
+    const localMap = new Map(localCatalogBooks.map((b) => [b.id, b]));
     const updatedBase = BOOKS_DATA.map((baseBook) => {
-      const override = cloudMap.get(baseBook.id);
+      const override = localMap.get(baseBook.id) ?? cloudMap.get(baseBook.id);
       if (!override) return baseBook;
       return {
         ...baseBook,
@@ -233,9 +256,12 @@ function LibraryShell() {
       };
     });
     const baseIdSet = new Set(BOOKS_DATA.map((b) => b.id));
-    const newlyAdded = cloudBooks.filter((b) => !baseIdSet.has(b.id));
-    return [...newlyAdded, ...updatedBase];
-  }, [cloudBooks]);
+    const newlyAddedCloud = cloudBooks.filter(
+      (b) => !baseIdSet.has(b.id) && !localMap.has(b.id)
+    );
+    const newlyAddedLocal = localCatalogBooks.filter((b) => !baseIdSet.has(b.id));
+    return [...newlyAddedLocal, ...newlyAddedCloud, ...updatedBase];
+  }, [cloudBooks, localCatalogBooks]);
 
   const liveBooks: Book[] = useMemo(
     () =>
@@ -433,6 +459,48 @@ function LibraryShell() {
     );
   };
 
+  // Local preview Admin callbacks
+  const handleSaveLocalBook = (book: Book) => {
+    setLocalCatalogBooks((prev) => {
+      const exists = prev.some((b) => b.id === book.id);
+      return exists ? prev.map((b) => (b.id === book.id ? book : b)) : [book, ...prev];
+    });
+  };
+
+  const handleDeleteLocalBook = (bookId: string) => {
+    setLocalCatalogBooks((prev) => prev.filter((b) => b.id !== bookId));
+  };
+
+  const handleUpdateLocalReservation = (
+    reservationId: string,
+    status: ReservationStatus,
+    adminNote: string
+  ) => {
+    setLocalReservations((prev) =>
+      prev.map((r) => (r.id === reservationId ? { ...r, status, adminNote } : r))
+    );
+  };
+
+  const handleUpdateLocalService = (
+    requestId: string,
+    status: ServiceRequestStatus,
+    adminNote: string
+  ) => {
+    setLocalServiceRequests((prev) =>
+      prev.map((s) => (s.id === requestId ? { ...s, status, adminNote } : s))
+    );
+  };
+
+  const handleUpdateLocalContact = (
+    messageId: string,
+    status: ContactStatus,
+    adminReply: string
+  ) => {
+    setLocalContactSubmissions((prev) =>
+      prev.map((c) => (c.id === messageId ? { ...c, status, adminReply } : c))
+    );
+  };
+
   const selectedBook =
     liveBooks.find((b) => b.id === selectedBookId) ?? liveBooks[0];
   const relatedBooks = liveBooks
@@ -574,6 +642,15 @@ function LibraryShell() {
           <AdminPage
             books={mergedCatalog}
             cloudBookIds={cloudBookIds}
+            localManagedBookIds={localManagedBookIds}
+            localReservations={localReservations}
+            localServiceRequests={localServiceRequests}
+            localContacts={localContactSubmissions}
+            onSaveLocalBook={handleSaveLocalBook}
+            onDeleteLocalBook={handleDeleteLocalBook}
+            onUpdateLocalReservation={handleUpdateLocalReservation}
+            onUpdateLocalService={handleUpdateLocalService}
+            onUpdateLocalContact={handleUpdateLocalContact}
             onNavigate={navigateTo}
           />
         )}

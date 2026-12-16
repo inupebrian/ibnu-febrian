@@ -34,6 +34,10 @@ export const INSTITUTION_CONTACT = {
   email: 'layanan@pustakacendekia.or.id',
   catalogEmail: 'referensi@pustakacendekia.or.id',
   coordinates: { lat: -6.1812, lng: 106.8271 },
+  googleMapsUrl:
+    'https://www.google.com/maps/search/?api=1&query=-6.1812,106.8271',
+  googleMapsDirectionsUrl:
+    'https://www.google.com/maps/dir/?api=1&destination=-6.1812,106.8271',
 };
 
 export const CATEGORY_SUMMARIES: {

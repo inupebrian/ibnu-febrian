@@ -3,6 +3,7 @@ import {
   BookOpen,
   ClipboardCheck,
   Edit3,
+  ExternalLink,
   LayoutDashboard,
   Lock,
   LogIn,
@@ -35,7 +36,10 @@ import {
 } from '../types/library';
 import { useAuth } from '../context/AuthContext';
 import { useAccessibility } from '../context/AccessibilityContext';
-import { BOOTSTRAP_ADMIN_EMAIL } from '../lib/firebase';
+import {
+  BOOTSTRAP_ADMIN_EMAIL,
+  FIREBASE_AUTH_DOMAINS_URL,
+} from '../lib/firebase';
 import {
   ALLOWED_AVAILABILITY,
   ALLOWED_CATEGORIES,
@@ -64,6 +68,27 @@ import {
 interface AdminPageProps {
   books: Book[];
   cloudBookIds: Set<string>;
+  localManagedBookIds: Set<string>;
+  localReservations: ReservationRecord[];
+  localServiceRequests: ServiceRequestRecord[];
+  localContacts: ContactSubmission[];
+  onSaveLocalBook: (book: Book) => void;
+  onDeleteLocalBook: (bookId: string) => void;
+  onUpdateLocalReservation: (
+    reservationId: string,
+    status: ReservationStatus,
+    adminNote: string
+  ) => void;
+  onUpdateLocalService: (
+    requestId: string,
+    status: ServiceRequestStatus,
+    adminNote: string
+  ) => void;
+  onUpdateLocalContact: (
+    messageId: string,
+    status: ContactStatus,
+    adminReply: string
+  ) => void;
   onNavigate: (page: PageId) => void;
 }
 
@@ -123,14 +148,34 @@ const EMPTY_BOOK_FORM: BookFormState = {
   coverMotif: 'arch',
 };
 
-export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
+export function AdminPage({
+  books,
+  cloudBookIds,
+  localManagedBookIds,
+  localReservations,
+  localServiceRequests,
+  localContacts,
+  onSaveLocalBook,
+  onDeleteLocalBook,
+  onUpdateLocalReservation,
+  onUpdateLocalService,
+  onUpdateLocalContact,
+  onNavigate,
+}: AdminPageProps) {
   const {
     user,
+    memberProfile,
+    isSignedIn,
+    isCloudSession,
+    isLocalSession,
     isAdmin,
     setActiveMode,
     authReady,
     authLoading,
+    authError,
+    authErrorCode,
     signInWithGoogle,
+    startLocalSession,
   } = useAuth();
   const { announce } = useAccessibility();
 
@@ -162,7 +207,44 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
   const [savingBook, setSavingBook] = useState(false);
 
   const loadAdminWorkspace = useCallback(async () => {
-    if (!isAdmin || !user) return;
+    if (!isAdmin) return;
+    if (isLocalSession) {
+      setAllReservations(localReservations);
+      setAllServiceRequests(localServiceRequests);
+      setAllContacts(localContacts);
+      setAllMembers(memberProfile ? [memberProfile] : []);
+      setAllAdmins([]);
+
+      const nextResDrafts: Record<string, { status: ReservationStatus; note: string }> = {};
+      localReservations.forEach((r) => {
+        nextResDrafts[r.id] = {
+          status: r.status || 'Menunggu',
+          note: r.adminNote || '',
+        };
+      });
+      setReservationDrafts(nextResDrafts);
+
+      const nextSvcDrafts: Record<string, { status: ServiceRequestStatus; note: string }> = {};
+      localServiceRequests.forEach((s) => {
+        nextSvcDrafts[s.id] = {
+          status: s.status || 'Menunggu',
+          note: s.adminNote || '',
+        };
+      });
+      setServiceDrafts(nextSvcDrafts);
+
+      const nextContactDrafts: Record<string, { status: ContactStatus; reply: string }> = {};
+      localContacts.forEach((c) => {
+        nextContactDrafts[c.id] = {
+          status: c.status || 'Baru',
+          reply: c.adminReply || '',
+        };
+      });
+      setContactDrafts(nextContactDrafts);
+      return;
+    }
+
+    if (!isCloudSession || !user) return;
     setLoadingData(true);
     try {
       const [reservations, services, contacts, members, admins] = await Promise.all([
@@ -207,7 +289,16 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
     } finally {
       setLoadingData(false);
     }
-  }, [isAdmin, user]);
+  }, [
+    isAdmin,
+    isLocalSession,
+    isCloudSession,
+    user,
+    memberProfile,
+    localReservations,
+    localServiceRequests,
+    localContacts,
+  ]);
 
   useEffect(() => {
     if (authReady && isAdmin) {
@@ -275,38 +366,44 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      await saveCatalogBookAdmin(
-        {
-          id: bookForm.id || `bk-${Date.now().toString().slice(-5)}`,
-          title: bookForm.title,
-          author: bookForm.author,
-          publisher: bookForm.publisher,
-          year: Number(bookForm.year),
-          isbn: bookForm.isbn,
-          callNumber: bookForm.callNumber,
-          category: bookForm.category,
-          collectionType: bookForm.collectionType,
-          language: bookForm.language,
-          pages: Number(bookForm.pages),
-          edition: bookForm.edition,
-          location: bookForm.location,
-          status: bookForm.status,
-          availableCopies: Number(bookForm.availableCopies),
-          totalCopies: Number(bookForm.totalCopies),
-          borrowCount: Number(bookForm.borrowCount),
-          featured: bookForm.featured,
-          synopsis: bookForm.synopsis,
-          subjects: subjects.length > 0 ? subjects : [bookForm.category],
-          tableOfContents: ['Pendahuluan', 'Pembahasan Utama', 'Daftar Pustaka'],
-          coverTone: {
-            bg: bookForm.coverBg,
-            accent: bookForm.coverAccent,
-            ink: bookForm.coverInk,
-            motif: bookForm.coverMotif,
-          },
+      const bookPayload: Book = {
+        id: bookForm.id || `bk-${Date.now().toString().slice(-5)}`,
+        title: bookForm.title,
+        author: bookForm.author,
+        publisher: bookForm.publisher,
+        year: Number(bookForm.year),
+        isbn: bookForm.isbn,
+        callNumber: bookForm.callNumber,
+        category: bookForm.category,
+        collectionType: bookForm.collectionType,
+        language: bookForm.language,
+        pages: Number(bookForm.pages),
+        edition: bookForm.edition,
+        location: bookForm.location,
+        status: bookForm.status,
+        availableCopies: Number(bookForm.availableCopies),
+        totalCopies: Number(bookForm.totalCopies),
+        borrowCount: Number(bookForm.borrowCount),
+        featured: bookForm.featured,
+        synopsis: bookForm.synopsis,
+        subjects: subjects.length > 0 ? subjects : [bookForm.category],
+        tableOfContents: ['Pendahuluan', 'Pembahasan Utama', 'Daftar Pustaka'],
+        coverTone: {
+          bg: bookForm.coverBg,
+          accent: bookForm.coverAccent,
+          ink: bookForm.coverInk,
+          motif: bookForm.coverMotif,
         },
-        editingExistingCloud
-      );
+      };
+
+      if (isLocalSession) {
+        onSaveLocalBook(bookPayload);
+        setBookEditorOpen(false);
+        notify(`Koleksi "${bookForm.title}" disimpan di katalog lokal peramban.`);
+        return;
+      }
+
+      await saveCatalogBookAdmin(bookPayload, editingExistingCloud);
       setBookEditorOpen(false);
       notify(`Koleksi "${bookForm.title}" berhasil disimpan ke katalog cloud.`);
     } finally {
@@ -314,7 +411,12 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
     }
   };
 
-  const handleDeleteCloudBook = async (book: Book) => {
+  const handleDeleteManagedBook = async (book: Book) => {
+    if (isLocalSession) {
+      onDeleteLocalBook(book.id);
+      notify(`Koleksi lokal "${book.title}" dihapus.`);
+      return;
+    }
     await deleteCatalogBookAdmin(book.id);
     notify(`Koleksi cloud "${book.title}" dihapus.`);
   };
@@ -323,7 +425,11 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
   const handleSaveReservationStatus = async (resId: string) => {
     const draft = reservationDrafts[resId];
     if (!draft) return;
-    await updateReservationAdmin(resId, draft.status, draft.note);
+    if (isLocalSession) {
+      onUpdateLocalReservation(resId, draft.status, draft.note);
+    } else {
+      await updateReservationAdmin(resId, draft.status, draft.note);
+    }
     setAllReservations((prev) =>
       prev.map((r) =>
         r.id === resId ? { ...r, status: draft.status, adminNote: draft.note } : r
@@ -335,7 +441,11 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
   const handleSaveServiceStatus = async (reqId: string) => {
     const draft = serviceDrafts[reqId];
     if (!draft) return;
-    await updateServiceRequestAdmin(reqId, draft.status, draft.note);
+    if (isLocalSession) {
+      onUpdateLocalService(reqId, draft.status, draft.note);
+    } else {
+      await updateServiceRequestAdmin(reqId, draft.status, draft.note);
+    }
     setAllServiceRequests((prev) =>
       prev.map((s) =>
         s.id === reqId ? { ...s, status: draft.status, adminNote: draft.note } : s
@@ -347,7 +457,11 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
   const handleSaveContactStatus = async (msgId: string) => {
     const draft = contactDrafts[msgId];
     if (!draft) return;
-    await updateContactAdmin(msgId, draft.status, draft.reply);
+    if (isLocalSession) {
+      onUpdateLocalContact(msgId, draft.status, draft.reply);
+    } else {
+      await updateContactAdmin(msgId, draft.status, draft.reply);
+    }
     setAllContacts((prev) =>
       prev.map((c) =>
         c.id === msgId ? { ...c, status: draft.status, adminReply: draft.reply } : c
@@ -360,6 +474,10 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
   const adminUidSet = new Set(allAdmins.map((a) => a.uid));
 
   const handleToggleMemberStatus = async (member: MemberProfile) => {
+    if (isLocalSession) {
+      notify('Pengelolaan status anggota lintas akun aktif saat masuk menggunakan Akun Google.');
+      return;
+    }
     const nextStatus = member.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
     await updateMemberStatusAdmin(member.uid, nextStatus);
     setAllMembers((prev) =>
@@ -369,7 +487,10 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
   };
 
   const handleToggleAdminPrivilege = async (member: MemberProfile) => {
-    if (!user) return;
+    if (isLocalSession || !user) {
+      notify('Pemberian peran Admin ke akun lain memerlukan sesi Google Firebase Cloud.');
+      return;
+    }
     const isBootstrap =
       member.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
     if (isBootstrap) {
@@ -401,7 +522,7 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
     );
   }
 
-  if (!user || !isAdmin) {
+  if (!isSignedIn || !isAdmin) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
         <div className="bg-white dark:bg-[#112036] border border-[#E2E8F0] dark:border-[#243A59] rounded-2xl p-8 sm:p-10 text-center space-y-5">
@@ -413,26 +534,52 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
               Akses Terbatas · Mode Admin
             </p>
             <h1 className="text-2xl font-bold text-[#142B4A] dark:text-white">
-              {!user ? 'Masuk dengan Akun Admin' : 'Halaman Khusus Administrator Perpustakaan'}
+              {!isSignedIn ? 'Masuk dengan Akun Admin' : 'Halaman Khusus Administrator Perpustakaan'}
             </h1>
             <p className="text-sm text-[#64748B] dark:text-slate-300 max-w-lg mx-auto leading-relaxed">
-              {!user
+              {!isSignedIn
                 ? 'Panel manajemen katalog, sirkulasi peminjaman, dan pengelolaan anggota hanya dapat diakses oleh akun pustakawan/admin yang terverifikasi.'
-                : `Akun Anda (${user.email}) saat ini terdaftar dalam Mode Anggota. Hubungi administrator perpustakaan jika Anda memerlukan hak akses pustakawan.`}
+                : `Akun Anda (${memberProfile?.email || user?.email}) saat ini terdaftar dalam Mode Anggota. Hubungi administrator perpustakaan jika Anda memerlukan hak akses pustakawan.`}
             </p>
           </div>
+          {authError && (
+            <div className="text-left text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3.5 text-amber-950 dark:text-amber-100 space-y-1.5">
+              <p>{authError}</p>
+              {authErrorCode === 'auth/unauthorized-domain' && (
+                <a
+                  href={FIREBASE_AUTH_DOMAINS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#245B91] dark:text-sky-300 underline"
+                >
+                  <span>Tambahkan domain di Firebase Authorized Domains</span>
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            {!user ? (
-              <button
-                type="button"
-                data-hc-primary="true"
-                disabled={authLoading}
-                onClick={() => void signInWithGoogle()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#142B4A] hover:bg-[#245B91] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
-              >
-                <LogIn className="w-4 h-4" aria-hidden="true" />
-                <span>Masuk dengan Akun Google</span>
-              </button>
+            {!isSignedIn ? (
+              <>
+                <button
+                  type="button"
+                  data-hc-primary="true"
+                  disabled={authLoading}
+                  onClick={() => void signInWithGoogle()}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#142B4A] hover:bg-[#245B91] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <span>Masuk dengan Akun Google</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startLocalSession('admin')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#CBD5E1] dark:border-[#243A59] text-xs sm:text-sm font-semibold text-[#142B4A] dark:text-white rounded-xl hover:border-[#245B91] cursor-pointer"
+                >
+                  <Shield className="w-4 h-4" aria-hidden="true" />
+                  <span>Coba Mode Admin (Lokal)</span>
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -460,14 +607,17 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-6 border-b border-[#E2E8F0] dark:border-[#243A59]">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-[#245B91] dark:text-sky-300">
-            Mode Admin · Konsol Pustakawan Terverifikasi
+            Mode Admin · {isLocalSession ? 'Pratinjau Lokal (Peramban)' : 'Konsol Pustakawan Cloud'}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#142B4A] dark:text-white">
             Panel Admin Pustaka Cendekia
           </h1>
           <p className="text-sm text-[#64748B] dark:text-slate-300">
-            Masuk sebagai <span className="font-semibold text-[#172B45] dark:text-white">{user.email}</span> ·
-            Kelola katalog, persetujuan peminjaman, layanan, dan keanggotaan secara real-time.
+            Masuk sebagai{' '}
+            <span className="font-semibold text-[#172B45] dark:text-white">
+              {memberProfile?.email || user?.email}
+            </span>{' '}
+            · Kelola katalog, persetujuan peminjaman, layanan, dan keanggotaan.
           </p>
         </div>
 
@@ -949,13 +1099,15 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
               <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#243A59]">
                 {books.map((book) => {
                   const isCloud = cloudBookIds.has(book.id);
+                  const isLocalManaged = localManagedBookIds.has(book.id);
+                  const canDelete = isLocalSession ? isLocalManaged : isCloud;
                   return (
                     <tr key={book.id} className="hover:bg-[#F7F9FC]/60 dark:hover:bg-[#182B47]/40">
                       <td className="py-3.5 px-4">
                         <p className="font-semibold text-[#142B4A] dark:text-white">{book.title}</p>
                         <p className="text-xs text-[#64748B] dark:text-slate-400">
                           {book.author} · <span className="font-mono">{book.callNumber}</span>
-                          {isCloud ? ' · Tersimpan Cloud' : ''}
+                          {isCloud ? ' · Tersimpan Cloud' : isLocalManaged ? ' · Tersimpan Lokal' : ''}
                         </p>
                       </td>
                       <td className="py-3.5 px-4 text-xs text-[#64748B] dark:text-slate-300">
@@ -977,10 +1129,10 @@ export function AdminPage({ books, cloudBookIds, onNavigate }: AdminPageProps) {
                           <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Sunting</span>
                         </button>
-                        {isCloud && (
+                        {canDelete && (
                           <button
                             type="button"
-                            onClick={() => void handleDeleteCloudBook(book)}
+                            onClick={() => void handleDeleteManagedBook(book)}
                             className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:underline cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />

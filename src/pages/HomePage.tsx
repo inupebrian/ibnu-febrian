@@ -7,9 +7,11 @@ import {
   Clock,
   Contrast,
   Database,
+  ExternalLink,
   Eye,
   FileText,
   Keyboard,
+  Navigation,
   Search,
   Square,
   Tablet,
@@ -862,6 +864,27 @@ export function HomePage({
                   {OPERATING_HOURS[0].hours}
                 </figcaption>
               </figure>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <a
+                  href={INSTITUTION_CONTACT.googleMapsDirectionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-hc-primary="true"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#142B4A] hover:bg-[#245B91] dark:bg-[#245B91] dark:hover:bg-[#3370AB] text-white text-xs font-semibold rounded-xl transition-colors"
+                >
+                  <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Petunjuk Arah Google Maps</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('contact')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#CBD5E1] dark:border-[#243A59] hover:border-[#245B91] dark:hover:border-sky-400 bg-white dark:bg-[#112036] text-xs font-semibold text-[#142B4A] dark:text-white rounded-xl transition-colors cursor-pointer"
+                >
+                  <span>Lihat Denah &amp; Peta Lokasi</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             <div className="lg:col-span-7 space-y-8">
