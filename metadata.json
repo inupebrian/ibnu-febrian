@@ -1,0 +1,8 @@
+{
+  "name": "Pustaka Cendekia — Perpustakaan Modern & Pusat Informasi",
+  "description": "Website resmi Perpustakaan Pustaka Cendekia: katalog koleksi buku digital dan cetak, layanan perpustakaan, akses e-resources ilmiah, profil institusi, berita literasi, serta kontak dan lokasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
