@@ -1,0 +1,556 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registry of users granted librarian/administrator privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated library member profile with private PII restricted to owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "memberNumber": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^PC-[0-9]{4}-[A-Z0-9]{4,8}$"
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "preferredCategory": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Aktif", "Nonaktif"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "memberNumber",
+        "institution",
+        "preferredCategory",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedBook": {
+      "title": "SavedBook",
+      "description": "A catalog book bookmarked by a specific member.",
+      "type": "object",
+      "properties": {
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["bookId", "userId", "bookTitle", "createdAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Member registration record for a library literacy event.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["eventId", "userId", "eventTitle", "createdAt"]
+    },
+    "CatalogBook": {
+      "title": "CatalogBook",
+      "description": "Public bibliographic record managed by library administrators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "publisher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "year": {
+          "type": "number"
+        },
+        "isbn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "callNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Ilmu Komputer & Data",
+            "Sejarah & Kebudayaan",
+            "Sastra & Bahasa",
+            "Ekonomi & Kebijakan",
+            "Arsitektur & Desain",
+            "Sains & Lingkungan",
+            "Filsafat & Pendidikan",
+            "Referensi & Arsip"
+          ]
+        },
+        "collectionType": {
+          "type": "string",
+          "enum": ["Buku Cetak", "E-Book", "Referensi", "Jurnal & Prosiding"]
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "pages": {
+          "type": "number"
+        },
+        "edition": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Tersedia", "Dipinjam", "Baca di Tempat"]
+        },
+        "availableCopies": {
+          "type": "number"
+        },
+        "totalCopies": {
+          "type": "number"
+        },
+        "borrowCount": {
+          "type": "number"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "synopsis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "subjects": {
+          "type": "array"
+        },
+        "tableOfContents": {
+          "type": "array"
+        },
+        "coverBg": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "coverAccent": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "coverInk": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "coverMotif": {
+          "type": "string",
+          "enum": [
+            "arch",
+            "grid",
+            "compass",
+            "botanical",
+            "waves",
+            "columns",
+            "prism",
+            "manuscript"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "author",
+        "publisher",
+        "year",
+        "isbn",
+        "callNumber",
+        "category",
+        "collectionType",
+        "language",
+        "pages",
+        "edition",
+        "location",
+        "status",
+        "availableCopies",
+        "totalCopies",
+        "borrowCount",
+        "featured",
+        "synopsis",
+        "subjects",
+        "tableOfContents",
+        "coverBg",
+        "coverAccent",
+        "coverInk",
+        "coverMotif",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Book borrowing reservation submitted by a member and moderated by library admins.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "callNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "memberEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "pickupDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Menunggu", "Disetujui", "Diambil", "Dikembalikan", "Dibatalkan"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "bookId",
+        "bookTitle",
+        "callNumber",
+        "memberName",
+        "memberEmail",
+        "pickupDate",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Library or inclusive service request submitted by a member.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "applicantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Menunggu", "Diproses", "Selesai", "Ditolak"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "serviceName",
+        "applicantName",
+        "email",
+        "notes",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContactSubmission": {
+      "title": "ContactSubmission",
+      "description": "Helpdesk inquiry sent by an authenticated member to library staff.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Baru", "Dibaca", "Ditanggapi"]
+        },
+        "adminReply": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "email",
+        "topic",
+        "subject",
+        "message",
+        "status",
+        "adminReply",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role registry. Only admins can list, grant, or revoke entries."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Member profiles containing private PII accessible strictly to the owner or admins."
+    },
+    "/users/{userId}/savedBooks/{bookId}": {
+      "schema": { "$ref": "#/entities/SavedBook" },
+      "description": "Bookmarked catalog titles belonging to a member."
+    },
+    "/users/{userId}/eventRegistrations/{eventId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Event registrations belonging to a member."
+    },
+    "/catalogBooks/{bookId}": {
+      "schema": { "$ref": "#/entities/CatalogBook" },
+      "description": "Public bibliographic catalog records managed exclusively by library admins."
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/Reservation" },
+      "description": "Book borrowing reservations created by members and processed by admins."
+    },
+    "/serviceRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "Library and inclusive service requests submitted by members and handled by admins."
+    },
+    "/contactSubmissions/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactSubmission" },
+      "description": "Member helpdesk messages routed to library administrators."
+    }
+  }
+}

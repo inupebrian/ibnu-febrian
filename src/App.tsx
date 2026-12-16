@@ -1,15 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BOOKS_DATA, NEWS_DATA } from './data/libraryData';
 import {
   Book,
   BookCategory,
+  CollectionType,
   ContactSubmission,
+  EResourceType,
   PageId,
   ReservationRecord,
   ServiceRequestRecord,
 } from './types/library';
+import {
+  AccessibilityProvider,
+  useAccessibility,
+} from './context/AccessibilityContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
+import { AccessibilityToolbar } from './components/AccessibilityToolbar';
+import { AccountModal } from './components/AccountModal';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { BookDetailPage } from './pages/BookDetailPage';
@@ -19,6 +29,22 @@ import { ProfilePage } from './pages/ProfilePage';
 import { NewsPage } from './pages/NewsPage';
 import { NewsDetailPage } from './pages/NewsDetailPage';
 import { ContactPage } from './pages/ContactPage';
+import { MemberDashboardPage } from './pages/MemberDashboardPage';
+import { AdminPage } from './pages/AdminPage';
+import {
+  cancelMemberReservationCloud,
+  createContactSubmissionCloud,
+  createReservationCloud,
+  createServiceRequestCloud,
+  registerUserEventCloud,
+  subscribeCatalogBooks,
+  subscribeMemberContacts,
+  subscribeMemberReservations,
+  subscribeMemberServiceRequests,
+  subscribeUserEvents,
+  subscribeUserSavedBooks,
+  toggleUserSavedBookCloud,
+} from './lib/libraryStore';
 
 const STORAGE_KEYS = {
   savedBooks: 'pustaka_cendekia_saved_books_v1',
@@ -46,117 +72,246 @@ function formatShortDate(): string {
   }).format(new Date());
 }
 
-export default function App() {
+function LibraryShell() {
+  const { setToolbarOpen, announce } = useAccessibility();
+  const { user, memberProfile, authReady } = useAuth();
+
   const [currentPage, setCurrentPage] = useState<PageId>('home');
   const [selectedBookId, setSelectedBookId] = useState<string>(BOOKS_DATA[0].id);
   const [selectedNewsId, setSelectedNewsId] = useState<string>(NEWS_DATA[0].id);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
 
-  // Catalog handoff state when coming from Home search or BookDetail subject link
+  // Handoff state for Catalog, E-Resources, and Disability Services
   const [catalogSeedQuery, setCatalogSeedQuery] = useState('');
   const [catalogSeedCategory, setCatalogSeedCategory] = useState<BookCategory | 'Semua'>(
     'Semua'
   );
+  const [catalogSeedType, setCatalogSeedType] = useState<CollectionType | 'Semua'>('Semua');
   const [catalogSessionKey, setCatalogSessionKey] = useState(0);
 
-  // Local interactive states persisted in localStorage
-  const [savedBookIds, setSavedBookIds] = useState<string[]>(() =>
+  const [eresourceSeedType, setEresourceSeedType] = useState<EResourceType | 'Semua'>(
+    'Semua'
+  );
+  const [focusDisabilitySection, setFocusDisabilitySection] = useState(false);
+
+  // Cloud-managed catalog books (merged with base library catalog)
+  const [cloudBooks, setCloudBooks] = useState<Book[]>([]);
+
+  // Local guest fallback states
+  const [localSavedBookIds, setLocalSavedBookIds] = useState<string[]>(() =>
     readStorage<string[]>(STORAGE_KEYS.savedBooks, ['bk-001', 'bk-003'])
   );
-  const [reservations, setReservations] = useState<ReservationRecord[]>(() =>
+  const [localReservations, setLocalReservations] = useState<ReservationRecord[]>(() =>
     readStorage<ReservationRecord[]>(STORAGE_KEYS.reservations, [])
   );
-  const [serviceRequests, setServiceRequests] = useState<ServiceRequestRecord[]>(() =>
+  const [localServiceRequests, setLocalServiceRequests] = useState<ServiceRequestRecord[]>(() =>
     readStorage<ServiceRequestRecord[]>(STORAGE_KEYS.serviceRequests, [])
   );
-  const [contactSubmissions, setContactSubmissions] = useState<ContactSubmission[]>(() =>
-    readStorage<ContactSubmission[]>(STORAGE_KEYS.contactSubmissions, [])
+  const [localContactSubmissions, setLocalContactSubmissions] = useState<ContactSubmission[]>(
+    () => readStorage<ContactSubmission[]>(STORAGE_KEYS.contactSubmissions, [])
   );
-  const [registeredEventIds, setRegisteredEventIds] = useState<string[]>(() =>
+  const [localRegisteredEventIds, setLocalRegisteredEventIds] = useState<string[]>(() =>
     readStorage<string[]>(STORAGE_KEYS.registeredEvents, [])
   );
 
+  // Authenticated member cloud states
+  const [cloudSavedBookIds, setCloudSavedBookIds] = useState<string[]>([]);
+  const [cloudReservations, setCloudReservations] = useState<ReservationRecord[]>([]);
+  const [cloudServiceRequests, setCloudServiceRequests] = useState<ServiceRequestRecord[]>([]);
+  const [cloudContactSubmissions, setCloudContactSubmissions] = useState<ContactSubmission[]>(
+    []
+  );
+  const [cloudRegisteredEventIds, setCloudRegisteredEventIds] = useState<string[]>([]);
+
+  const isCloudMember = Boolean(authReady && user && memberProfile);
+  const uid = user?.uid ?? null;
+
+  // Subscribe to public catalogBooks collection
+  useEffect(() => {
+    const unsubscribe = subscribeCatalogBooks(setCloudBooks);
+    return unsubscribe;
+  }, []);
+
+  // Subscribe to member-scoped cloud data when signed in
+  useEffect(() => {
+    if (!isCloudMember || !uid) {
+      setCloudSavedBookIds([]);
+      setCloudReservations([]);
+      setCloudServiceRequests([]);
+      setCloudContactSubmissions([]);
+      setCloudRegisteredEventIds([]);
+      return;
+    }
+
+    const unsubSaved = subscribeUserSavedBooks(uid, setCloudSavedBookIds);
+    const unsubEvents = subscribeUserEvents(uid, setCloudRegisteredEventIds);
+    const unsubRes = subscribeMemberReservations(uid, setCloudReservations);
+    const unsubSvc = subscribeMemberServiceRequests(uid, setCloudServiceRequests);
+    const unsubMsg = subscribeMemberContacts(uid, setCloudContactSubmissions);
+
+    return () => {
+      unsubSaved();
+      unsubEvents();
+      unsubRes();
+      unsubSvc();
+      unsubMsg();
+    };
+  }, [isCloudMember, uid]);
+
+  // Persist guest localStorage
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEYS.savedBooks, JSON.stringify(savedBookIds));
+      window.localStorage.setItem(STORAGE_KEYS.savedBooks, JSON.stringify(localSavedBookIds));
     } catch {
       // Ignore storage quota errors
     }
-  }, [savedBookIds]);
+  }, [localSavedBookIds]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEYS.reservations, JSON.stringify(reservations));
+      window.localStorage.setItem(STORAGE_KEYS.reservations, JSON.stringify(localReservations));
     } catch {
       // Ignore storage quota errors
     }
-  }, [reservations]);
+  }, [localReservations]);
 
   useEffect(() => {
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.serviceRequests,
-        JSON.stringify(serviceRequests)
+        JSON.stringify(localServiceRequests)
       );
     } catch {
       // Ignore storage quota errors
     }
-  }, [serviceRequests]);
+  }, [localServiceRequests]);
 
   useEffect(() => {
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.contactSubmissions,
-        JSON.stringify(contactSubmissions)
+        JSON.stringify(localContactSubmissions)
       );
     } catch {
       // Ignore storage quota errors
     }
-  }, [contactSubmissions]);
+  }, [localContactSubmissions]);
 
   useEffect(() => {
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.registeredEvents,
-        JSON.stringify(registeredEventIds)
+        JSON.stringify(localRegisteredEventIds)
       );
     } catch {
       // Ignore storage quota errors
     }
-  }, [registeredEventIds]);
+  }, [localRegisteredEventIds]);
 
-  // Compute live book availability reflecting active user reservations
-  const liveBooks: Book[] = BOOKS_DATA.map((book) => {
-    if (book.collectionType === 'E-Book' || book.status === 'Baca di Tempat') {
-      return book;
-    }
-    const reservedCount = reservations.filter((r) => r.bookId === book.id).length;
-    const adjustedCopies = Math.max(0, book.availableCopies - reservedCount);
-    return {
-      ...book,
-      availableCopies: adjustedCopies,
-      status: adjustedCopies > 0 ? 'Tersedia' : 'Dipinjam',
-    };
-  });
+  const savedBookIds = isCloudMember ? cloudSavedBookIds : localSavedBookIds;
+  const reservations = isCloudMember ? cloudReservations : localReservations;
+  const serviceRequests = isCloudMember ? cloudServiceRequests : localServiceRequests;
+  const contactSubmissions = isCloudMember
+    ? cloudContactSubmissions
+    : localContactSubmissions;
+  const registeredEventIds = isCloudMember
+    ? cloudRegisteredEventIds
+    : localRegisteredEventIds;
+
+  const cloudBookIds = useMemo(() => new Set(cloudBooks.map((b) => b.id)), [cloudBooks]);
+
+  const mergedCatalog: Book[] = useMemo(() => {
+    const cloudMap = new Map(cloudBooks.map((b) => [b.id, b]));
+    const updatedBase = BOOKS_DATA.map((baseBook) => {
+      const override = cloudMap.get(baseBook.id);
+      if (!override) return baseBook;
+      return {
+        ...baseBook,
+        ...override,
+        accessibilityFormats: baseBook.accessibilityFormats,
+        accessibleExcerpt: baseBook.accessibleExcerpt,
+      };
+    });
+    const baseIdSet = new Set(BOOKS_DATA.map((b) => b.id));
+    const newlyAdded = cloudBooks.filter((b) => !baseIdSet.has(b.id));
+    return [...newlyAdded, ...updatedBase];
+  }, [cloudBooks]);
+
+  const liveBooks: Book[] = useMemo(
+    () =>
+      mergedCatalog.map((book) => {
+        if (book.collectionType === 'E-Book' || book.status === 'Baca di Tempat') {
+          return book;
+        }
+        const activeReservedCount = reservations.filter(
+          (r) =>
+            r.bookId === book.id &&
+            r.status !== 'Dibatalkan' &&
+            r.status !== 'Dikembalikan'
+        ).length;
+        const adjustedCopies = Math.max(0, book.availableCopies - activeReservedCount);
+        return {
+          ...book,
+          availableCopies: adjustedCopies,
+          status: adjustedCopies > 0 ? 'Tersedia' : 'Dipinjam',
+        };
+      }),
+    [mergedCatalog, reservations]
+  );
 
   const navigateTo = (page: PageId) => {
+    setFocusDisabilitySection(false);
     if (page === 'catalog' && currentPage !== 'catalog') {
       setCatalogSeedQuery('');
       setCatalogSeedCategory('Semua');
+      setCatalogSeedType('Semua');
       setCatalogSessionKey((k) => k + 1);
+    }
+    if (page === 'eresources') {
+      setEresourceSeedType('Semua');
     }
     setCurrentPage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleOpenCategories = () => {
+    if (currentPage === 'home') {
+      document
+        .getElementById('kategori-koleksi')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      announce('Menuju bagian kategori koleksi');
+    } else {
+      setCurrentPage('home');
+      window.setTimeout(() => {
+        document
+          .getElementById('kategori-koleksi')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+  };
+
   const handleSearchCatalog = (
     query: string,
-    category: BookCategory | 'Semua' = 'Semua'
+    category: BookCategory | 'Semua' = 'Semua',
+    collectionType: CollectionType | 'Semua' = 'Semua'
   ) => {
     setCatalogSeedQuery(query);
     setCatalogSeedCategory(category);
+    setCatalogSeedType(collectionType);
     setCatalogSessionKey((k) => k + 1);
     setCurrentPage('catalog');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenEResources = (type: EResourceType | 'Semua' = 'Semua') => {
+    setEresourceSeedType(type);
+    setCurrentPage('eresources');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenDisabilityServices = () => {
+    setFocusDisabilitySection(true);
+    setCurrentPage('services');
   };
 
   const handleSelectBook = (bookId: string) => {
@@ -172,7 +327,18 @@ export default function App() {
   };
 
   const handleToggleSaveBook = (bookId: string) => {
-    setSavedBookIds((prev) =>
+    if (isCloudMember && uid) {
+      const targetBook = liveBooks.find((b) => b.id === bookId);
+      const currentlySaved = cloudSavedBookIds.includes(bookId);
+      void toggleUserSavedBookCloud(
+        uid,
+        bookId,
+        targetBook?.title || 'Koleksi Buku',
+        currentlySaved
+      );
+      return;
+    }
+    setLocalSavedBookIds((prev) =>
       prev.includes(bookId) ? prev.filter((id) => id !== bookId) : [...prev, bookId]
     );
   };
@@ -180,47 +346,91 @@ export default function App() {
   const handleCreateReservation = (
     payload: Omit<ReservationRecord, 'id' | 'createdAt'>
   ) => {
+    if (isCloudMember && uid) {
+      void createReservationCloud(uid, {
+        bookId: payload.bookId,
+        bookTitle: payload.bookTitle,
+        callNumber: payload.callNumber,
+        memberName: memberProfile?.displayName || payload.memberName,
+        memberEmail: memberProfile?.email || payload.memberEmail,
+        pickupDate: payload.pickupDate,
+      });
+      return;
+    }
     const code = `RSV-${Math.floor(100000 + Math.random() * 900000)}`;
     const record: ReservationRecord = {
       ...payload,
       id: code,
+      status: 'Menunggu',
       createdAt: formatShortDate(),
     };
-    setReservations((prev) => [record, ...prev]);
+    setLocalReservations((prev) => [record, ...prev]);
   };
 
   const handleCancelReservation = (reservationId: string) => {
-    setReservations((prev) => prev.filter((r) => r.id !== reservationId));
+    if (isCloudMember && uid) {
+      void cancelMemberReservationCloud(reservationId);
+      return;
+    }
+    setLocalReservations((prev) => prev.filter((r) => r.id !== reservationId));
   };
 
   const handleCreateServiceRequest = (
     payload: Omit<ServiceRequestRecord, 'id' | 'createdAt'>
   ): ServiceRequestRecord => {
     const code = `LYN-${Math.floor(10000 + Math.random() * 90000)}`;
-    const record: ServiceRequestRecord = {
+    const optimistic: ServiceRequestRecord = {
       ...payload,
       id: code,
+      status: 'Menunggu',
       createdAt: formatShortDate(),
     };
-    setServiceRequests((prev) => [record, ...prev]);
-    return record;
+    if (isCloudMember && uid) {
+      void createServiceRequestCloud(uid, {
+        serviceName: payload.serviceName,
+        applicantName: memberProfile?.displayName || payload.applicantName,
+        email: memberProfile?.email || payload.email,
+        notes: payload.notes,
+      });
+      return optimistic;
+    }
+    setLocalServiceRequests((prev) => [optimistic, ...prev]);
+    return optimistic;
   };
 
   const handleSubmitContact = (
     payload: Omit<ContactSubmission, 'id' | 'createdAt'>
   ): ContactSubmission => {
     const code = `MSG-${Math.floor(10000 + Math.random() * 90000)}`;
-    const record: ContactSubmission = {
+    const optimistic: ContactSubmission = {
       ...payload,
       id: code,
+      status: 'Baru',
       createdAt: formatShortDate(),
     };
-    setContactSubmissions((prev) => [record, ...prev]);
-    return record;
+    if (isCloudMember && uid) {
+      void createContactSubmissionCloud(uid, {
+        name: memberProfile?.displayName || payload.name,
+        email: memberProfile?.email || payload.email,
+        topic: payload.topic,
+        subject: payload.subject,
+        message: payload.message,
+      });
+      return optimistic;
+    }
+    setLocalContactSubmissions((prev) => [optimistic, ...prev]);
+    return optimistic;
   };
 
   const handleRegisterEvent = (newsId: string) => {
-    setRegisteredEventIds((prev) => (prev.includes(newsId) ? prev : [...prev, newsId]));
+    if (isCloudMember && uid) {
+      const ev = NEWS_DATA.find((n) => n.id === newsId);
+      void registerUserEventCloud(uid, newsId, ev?.title || 'Kegiatan Perpustakaan');
+      return;
+    }
+    setLocalRegisteredEventIds((prev) =>
+      prev.includes(newsId) ? prev : [...prev, newsId]
+    );
   };
 
   const selectedBook =
@@ -237,15 +447,27 @@ export default function App() {
   const selectedNews =
     NEWS_DATA.find((n) => n.id === selectedNewsId) ?? NEWS_DATA[0];
 
-  return (
-    <div className="min-h-screen flex flex-col bg-white text-slate-900">
-      <Header currentPage={currentPage} onNavigate={navigateTo} />
+  const activeReservationCount = reservations.filter(
+    (r) => r.status !== 'Dibatalkan' && r.status !== 'Dikembalikan'
+  ).length;
 
-      <main id="main-content" className="flex-1">
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F7F9FC] dark:bg-[#0B1524] text-[#172B45] dark:text-slate-100">
+      <Header
+        currentPage={currentPage}
+        activityCount={savedBookIds.length + activeReservationCount}
+        onNavigate={navigateTo}
+        onOpenCategories={handleOpenCategories}
+        onOpenAccount={() => setAccountModalOpen(true)}
+      />
+
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         {currentPage === 'home' && (
           <HomePage
             books={liveBooks}
             onSearchCatalog={handleSearchCatalog}
+            onOpenEResources={handleOpenEResources}
+            onOpenDisabilityServices={handleOpenDisabilityServices}
             onSelectBook={handleSelectBook}
             onSelectNews={handleSelectNews}
             onNavigate={navigateTo}
@@ -258,6 +480,7 @@ export default function App() {
             books={liveBooks}
             initialQuery={catalogSeedQuery}
             initialCategory={catalogSeedCategory}
+            initialCollectionType={catalogSeedType}
             savedBookIds={savedBookIds}
             reservations={reservations}
             onToggleSaveBook={handleToggleSaveBook}
@@ -273,18 +496,24 @@ export default function App() {
             relatedBooks={relatedBooks}
             isSaved={savedBookIds.includes(selectedBook.id)}
             existingReservation={reservations.find(
-              (r) => r.bookId === selectedBook.id
+              (r) =>
+                r.bookId === selectedBook.id &&
+                r.status !== 'Dibatalkan' &&
+                r.status !== 'Dikembalikan'
             )}
             onToggleSave={handleToggleSaveBook}
             onCreateReservation={handleCreateReservation}
             onSelectBook={handleSelectBook}
-            onSearchSubject={handleSearchCatalog}
+            onSearchSubject={(subject, category) =>
+              handleSearchCatalog(subject, category, 'Semua')
+            }
             onNavigate={navigateTo}
           />
         )}
 
         {currentPage === 'services' && (
           <ServicesPage
+            focusDisability={focusDisabilitySection}
             serviceRequests={serviceRequests}
             onCreateServiceRequest={handleCreateServiceRequest}
             onNavigate={navigateTo}
@@ -292,7 +521,10 @@ export default function App() {
         )}
 
         {currentPage === 'eresources' && (
-          <EResourcesPage onNavigate={navigateTo} />
+          <EResourcesPage
+            initialType={eresourceSeedType}
+            onNavigate={navigateTo}
+          />
         )}
 
         {currentPage === 'profile' && <ProfilePage onNavigate={navigateTo} />}
@@ -321,9 +553,62 @@ export default function App() {
             onNavigate={navigateTo}
           />
         )}
+
+        {currentPage === 'member' && (
+          <MemberDashboardPage
+            books={liveBooks}
+            savedBookIds={savedBookIds}
+            reservations={reservations}
+            serviceRequests={serviceRequests}
+            contactSubmissions={contactSubmissions}
+            registeredEventIds={registeredEventIds}
+            onSelectBook={handleSelectBook}
+            onSelectNews={handleSelectNews}
+            onToggleSaveBook={handleToggleSaveBook}
+            onCancelReservation={handleCancelReservation}
+            onNavigate={navigateTo}
+          />
+        )}
+
+        {currentPage === 'admin' && (
+          <AdminPage
+            books={mergedCatalog}
+            cloudBookIds={cloudBookIds}
+            onNavigate={navigateTo}
+          />
+        )}
       </main>
 
-      <Footer onNavigate={navigateTo} />
+      <Footer
+        onNavigate={navigateTo}
+        onOpenAccessibility={() => setToolbarOpen(true)}
+      />
+
+      <AccessibilityToolbar />
+
+      <AccountModal
+        isOpen={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+        books={liveBooks}
+        savedBookIds={savedBookIds}
+        reservations={reservations}
+        serviceRequests={serviceRequests}
+        onSelectBook={handleSelectBook}
+        onCancelReservation={handleCancelReservation}
+        onNavigate={navigateTo}
+      />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <AccessibilityProvider>
+          <LibraryShell />
+        </AccessibilityProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

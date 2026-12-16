@@ -7,7 +7,44 @@ export type PageId =
   | 'profile'
   | 'news'
   | 'news-detail'
-  | 'contact';
+  | 'contact'
+  | 'member'
+  | 'admin';
+
+export type UserRoleMode = 'member' | 'admin';
+
+export type ReservationStatus =
+  | 'Menunggu'
+  | 'Disetujui'
+  | 'Diambil'
+  | 'Dikembalikan'
+  | 'Dibatalkan';
+
+export type ServiceRequestStatus =
+  | 'Menunggu'
+  | 'Diproses'
+  | 'Selesai'
+  | 'Ditolak';
+
+export type ContactStatus = 'Baru' | 'Dibaca' | 'Ditanggapi';
+
+export interface MemberProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  memberNumber: string;
+  institution: string;
+  preferredCategory: string;
+  status: 'Aktif' | 'Nonaktif';
+  createdAtLabel?: string;
+}
+
+export interface AdminRecord {
+  uid: string;
+  email: string;
+  grantedBy: string;
+  createdAtLabel?: string;
+}
 
 export type BookCategory =
   | 'Ilmu Komputer & Data'
@@ -60,6 +97,9 @@ export interface Book {
   synopsis: string;
   subjects: string[];
   tableOfContents: string[];
+  accessibilityFormats?: string[];
+  accessibleExcerpt?: string;
+  isCloudManaged?: boolean;
   coverTone: {
     bg: string;
     accent: string;
@@ -157,30 +197,39 @@ export interface Facility {
 
 export interface ReservationRecord {
   id: string;
+  userId?: string;
   bookId: string;
   bookTitle: string;
   callNumber: string;
   memberName: string;
   memberEmail: string;
   pickupDate: string;
+  status?: ReservationStatus;
+  adminNote?: string;
   createdAt: string;
 }
 
 export interface ServiceRequestRecord {
   id: string;
+  userId?: string;
   serviceName: string;
   applicantName: string;
   email: string;
   notes: string;
+  status?: ServiceRequestStatus;
+  adminNote?: string;
   createdAt: string;
 }
 
 export interface ContactSubmission {
   id: string;
+  userId?: string;
   name: string;
   email: string;
   topic: string;
   subject: string;
   message: string;
+  status?: ContactStatus;
+  adminReply?: string;
   createdAt: string;
 }

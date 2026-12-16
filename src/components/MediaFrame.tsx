@@ -21,18 +21,21 @@ export function MediaFrame({
   if (!src || hasError) {
     return (
       <div
-        className={`relative flex flex-col items-center justify-center bg-slate-100 text-slate-600 p-6 text-center ${className}`}
+        className={`relative flex flex-col items-center justify-center bg-[#E8F1FA] dark:bg-[#182B47] text-[#142B4A] dark:text-slate-200 p-6 text-center ${className}`}
         role="img"
         aria-label={alt}
       >
-        <BookOpen className="w-8 h-8 text-forest-900 mb-3 opacity-75" aria-hidden="true" />
-        <p className="font-serif text-base text-slate-800 max-w-xs">{fallbackTitle}</p>
+        <BookOpen
+          className="w-8 h-8 text-[#245B91] dark:text-sky-300 mb-3 opacity-80"
+          aria-hidden="true"
+        />
+        <p className="text-sm font-semibold max-w-xs">{fallbackTitle}</p>
       </div>
     );
   }
 
   return (
-    <div className={`relative overflow-hidden bg-slate-100 ${className}`}>
+    <div className={`relative overflow-hidden bg-slate-100 dark:bg-[#182B47] ${className}`}>
       <img
         src={src}
         alt={alt}

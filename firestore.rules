@@ -1,0 +1,623 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES & IDENTITY HELPERS
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedSignedIn() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedSignedIn()
+        && request.auth.token.email == 'mibnufebrian16@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedSignedIn() && (
+        isBootstrapAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveMember(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.status == 'Aktif';
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 160));
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (Anti-Update-Gap Helpers)
+    // =========================================================================
+
+    function isValidAdminRecord(data, targetUid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == targetUid
+        && isValidString(data.email, 3, 150)
+        && isValidString(data.grantedBy, 1, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, targetUid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'memberNumber',
+          'institution',
+          'preferredCategory',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'memberNumber',
+          'institution',
+          'preferredCategory',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == targetUid
+        && isValidString(data.displayName, 1, 100)
+        && isValidString(data.email, 3, 150)
+        && isValidString(data.memberNumber, 8, 20)
+        && data.memberNumber.matches('^PC-[0-9]{4}-[A-Z0-9]{4,8}$')
+        && isValidString(data.institution, 0, 120)
+        && isValidString(data.preferredCategory, 0, 60)
+        && data.status in ['Aktif', 'Nonaktif']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedBook(data, targetUid, targetBookId) {
+      return data.keys().hasAll(['bookId', 'userId', 'bookTitle', 'createdAt'])
+        && data.keys().hasOnly(['bookId', 'userId', 'bookTitle', 'createdAt'])
+        && isValidId(data.bookId)
+        && data.bookId == targetBookId
+        && data.bookId.size() <= 64
+        && isValidId(data.userId)
+        && data.userId == targetUid
+        && isValidString(data.bookTitle, 1, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEventRegistration(data, targetUid, targetEventId) {
+      return data.keys().hasAll(['eventId', 'userId', 'eventTitle', 'createdAt'])
+        && data.keys().hasOnly(['eventId', 'userId', 'eventTitle', 'createdAt'])
+        && isValidId(data.eventId)
+        && data.eventId == targetEventId
+        && data.eventId.size() <= 64
+        && isValidId(data.userId)
+        && data.userId == targetUid
+        && isValidString(data.eventTitle, 1, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCatalogBook(data, targetBookId) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'author',
+          'publisher',
+          'year',
+          'isbn',
+          'callNumber',
+          'category',
+          'collectionType',
+          'language',
+          'pages',
+          'edition',
+          'location',
+          'status',
+          'availableCopies',
+          'totalCopies',
+          'borrowCount',
+          'featured',
+          'synopsis',
+          'subjects',
+          'tableOfContents',
+          'coverBg',
+          'coverAccent',
+          'coverInk',
+          'coverMotif',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'title',
+          'author',
+          'publisher',
+          'year',
+          'isbn',
+          'callNumber',
+          'category',
+          'collectionType',
+          'language',
+          'pages',
+          'edition',
+          'location',
+          'status',
+          'availableCopies',
+          'totalCopies',
+          'borrowCount',
+          'featured',
+          'synopsis',
+          'subjects',
+          'tableOfContents',
+          'coverBg',
+          'coverAccent',
+          'coverInk',
+          'coverMotif',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == targetBookId
+        && data.id.size() <= 64
+        && isValidString(data.title, 1, 200)
+        && isValidString(data.author, 1, 150)
+        && isValidString(data.publisher, 1, 150)
+        && data.year is number && data.year >= 1800 && data.year <= 2100
+        && isValidString(data.isbn, 1, 40)
+        && isValidString(data.callNumber, 1, 60)
+        && data.category in [
+          'Ilmu Komputer & Data',
+          'Sejarah & Kebudayaan',
+          'Sastra & Bahasa',
+          'Ekonomi & Kebijakan',
+          'Arsitektur & Desain',
+          'Sains & Lingkungan',
+          'Filsafat & Pendidikan',
+          'Referensi & Arsip'
+        ]
+        && data.collectionType in ['Buku Cetak', 'E-Book', 'Referensi', 'Jurnal & Prosiding']
+        && isValidString(data.language, 1, 60)
+        && data.pages is number && data.pages >= 1 && data.pages <= 10000
+        && isValidString(data.edition, 1, 80)
+        && isValidString(data.location, 1, 120)
+        && data.status in ['Tersedia', 'Dipinjam', 'Baca di Tempat']
+        && data.availableCopies is number && data.availableCopies >= 0 && data.availableCopies <= 500
+        && data.totalCopies is number && data.totalCopies >= 1 && data.totalCopies <= 500
+        && data.availableCopies <= data.totalCopies
+        && data.borrowCount is number && data.borrowCount >= 0 && data.borrowCount <= 1000000
+        && data.featured is bool
+        && isValidString(data.synopsis, 1, 1500)
+        && isValidStringList(data.subjects, 10)
+        && isValidStringList(data.tableOfContents, 12)
+        && isValidString(data.coverBg, 4, 20)
+        && isValidString(data.coverAccent, 4, 20)
+        && isValidString(data.coverInk, 4, 20)
+        && data.coverMotif in [
+          'arch',
+          'grid',
+          'compass',
+          'botanical',
+          'waves',
+          'columns',
+          'prism',
+          'manuscript'
+        ]
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll([
+          'userId',
+          'bookId',
+          'bookTitle',
+          'callNumber',
+          'memberName',
+          'memberEmail',
+          'pickupDate',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'bookId',
+          'bookTitle',
+          'callNumber',
+          'memberName',
+          'memberEmail',
+          'pickupDate',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidId(data.bookId)
+        && data.bookId.size() <= 64
+        && isValidString(data.bookTitle, 1, 200)
+        && isValidString(data.callNumber, 1, 60)
+        && isValidString(data.memberName, 1, 100)
+        && isValidString(data.memberEmail, 3, 150)
+        && isValidString(data.pickupDate, 4, 30)
+        && data.status in ['Menunggu', 'Disetujui', 'Diambil', 'Dikembalikan', 'Dibatalkan']
+        && isValidString(data.adminNote, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServiceRequest(data) {
+      return data.keys().hasAll([
+          'userId',
+          'serviceName',
+          'applicantName',
+          'email',
+          'notes',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'serviceName',
+          'applicantName',
+          'email',
+          'notes',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidString(data.serviceName, 1, 120)
+        && isValidString(data.applicantName, 1, 100)
+        && isValidString(data.email, 3, 150)
+        && isValidString(data.notes, 1, 1000)
+        && data.status in ['Menunggu', 'Diproses', 'Selesai', 'Ditolak']
+        && isValidString(data.adminNote, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactSubmission(data) {
+      return data.keys().hasAll([
+          'userId',
+          'name',
+          'email',
+          'topic',
+          'subject',
+          'message',
+          'status',
+          'adminReply',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'name',
+          'email',
+          'topic',
+          'subject',
+          'message',
+          'status',
+          'adminReply',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.email, 3, 150)
+        && isValidString(data.topic, 1, 100)
+        && isValidString(data.subject, 1, 160)
+        && isValidString(data.message, 1, 1500)
+        && data.status in ['Baru', 'Dibaca', 'Ditanggapi']
+        && isValidString(data.adminReply, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // 1. ADMIN ROLE REGISTRY
+    // =========================================================================
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedSignedIn()
+        && isValidAdminRecord(incoming(), userId)
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(userId) && isVerifiedSignedIn() && isAdmin();
+    }
+
+    // =========================================================================
+    // 2. MEMBER PROFILES & SUBCOLLECTIONS (PII ISOLATED)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedSignedIn()
+        && isValidUserProfile(incoming(), userId)
+        && isOwner(userId)
+        && incoming().status == 'Aktif'
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedSignedIn()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().memberNumber == existing().memberNumber
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin can update member account status or profile details
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'institution',
+            'preferredCategory',
+            'status',
+            'updatedAt'
+          ])) ||
+          // Tier 2: Member can only update own non-privileged profile fields
+          (isOwner(userId)
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'institution',
+              'preferredCategory',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(userId) && isVerifiedSignedIn() && isAdmin();
+
+      // Master Gate Subcollection: Saved Books
+      match /savedBooks/{bookId} {
+        allow get: if isValidId(userId) && isValidId(bookId)
+          && isSignedIn()
+          && (isOwner(userId) || isAdmin())
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId)
+          && isSignedIn()
+          && (isOwner(userId) || isAdmin())
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow create: if isValidId(userId) && isValidId(bookId)
+          && isVerifiedSignedIn()
+          && isValidSavedBook(incoming(), userId, bookId)
+          && isOwner(userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(bookId)
+          && isVerifiedSignedIn()
+          && (isOwner(userId) || isAdmin())
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+
+      // Master Gate Subcollection: Event Registrations
+      match /eventRegistrations/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId)
+          && isSignedIn()
+          && (isOwner(userId) || isAdmin())
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId)
+          && isSignedIn()
+          && (isOwner(userId) || isAdmin())
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow create: if isValidId(userId) && isValidId(eventId)
+          && isVerifiedSignedIn()
+          && isValidEventRegistration(incoming(), userId, eventId)
+          && isOwner(userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(eventId)
+          && isVerifiedSignedIn()
+          && (isOwner(userId) || isAdmin())
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+
+    // =========================================================================
+    // 3. PUBLIC LIBRARY CATALOG (NON-PII, ADMIN-MANAGED)
+    // =========================================================================
+    match /catalogBooks/{bookId} {
+      allow get: if isValidId(bookId);
+      allow list: if true;
+      allow create: if isValidId(bookId)
+        && isVerifiedSignedIn()
+        && isValidCatalogBook(incoming(), bookId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(bookId)
+        && isVerifiedSignedIn()
+        && isValidCatalogBook(incoming(), bookId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'author',
+          'publisher',
+          'year',
+          'isbn',
+          'callNumber',
+          'category',
+          'collectionType',
+          'language',
+          'pages',
+          'edition',
+          'location',
+          'status',
+          'availableCopies',
+          'totalCopies',
+          'borrowCount',
+          'featured',
+          'synopsis',
+          'subjects',
+          'tableOfContents',
+          'coverBg',
+          'coverAccent',
+          'coverInk',
+          'coverMotif',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(bookId) && isVerifiedSignedIn() && isAdmin();
+    }
+
+    // =========================================================================
+    // 4. BOOK RESERVATIONS (MEMBER CREATE/CANCEL, ADMIN MODERATE)
+    // =========================================================================
+    match /reservations/{reservationId} {
+      allow get: if isValidId(reservationId)
+        && isSignedIn()
+        && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reservationId)
+        && isVerifiedSignedIn()
+        && isValidReservation(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Menunggu'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isActiveMember(request.auth.uid);
+      allow update: if isValidId(reservationId)
+        && isVerifiedSignedIn()
+        && isValidReservation(incoming())
+        && incoming().userId == existing().userId
+        && incoming().bookId == existing().bookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin status moderation & note
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'adminNote',
+            'updatedAt'
+          ])) ||
+          // Tier 2: Member cancel own pending reservation (terminal states locked)
+          (existing().userId == request.auth.uid
+            && existing().status == 'Menunggu'
+            && incoming().status == 'Dibatalkan'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isValidId(reservationId) && isVerifiedSignedIn() && isAdmin();
+    }
+
+    // =========================================================================
+    // 5. SERVICE REQUESTS (MEMBER CREATE, ADMIN MODERATE)
+    // =========================================================================
+    match /serviceRequests/{requestId} {
+      allow get: if isValidId(requestId)
+        && isSignedIn()
+        && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId)
+        && isVerifiedSignedIn()
+        && isValidServiceRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Menunggu'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isActiveMember(request.auth.uid);
+      allow update: if isValidId(requestId)
+        && isVerifiedSignedIn()
+        && isValidServiceRequest(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminNote',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(requestId) && isVerifiedSignedIn() && isAdmin();
+    }
+
+    // =========================================================================
+    // 6. CONTACT SUBMISSIONS (MEMBER CREATE, ADMIN REPLY)
+    // =========================================================================
+    match /contactSubmissions/{messageId} {
+      allow get: if isValidId(messageId)
+        && isSignedIn()
+        && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(messageId)
+        && isVerifiedSignedIn()
+        && isValidContactSubmission(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Baru'
+        && incoming().adminReply == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isActiveMember(request.auth.uid);
+      allow update: if isValidId(messageId)
+        && isVerifiedSignedIn()
+        && isValidContactSubmission(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminReply',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(messageId) && isVerifiedSignedIn() && isAdmin();
+    }
+  }
+}
